@@ -227,22 +227,24 @@ cases_as_json() {
 
 # The fuzzing server is the judge of our client.
 check_autobahn-client() {
-	local reports=$work/autobahn-client port=9001 container address=0.0.0.0 directory=/work
+	local reports=$work/autobahn-client port container address=0.0.0.0 directory=/work
 	mkdir "$reports"
+	# Autobahn refuses a request for another port than its own, so both sides of the container
+	# have the same.
+	port=$(uv run --quiet --no-project python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 	# In a container it has to listen on every address. Without one, on this machine only.
 	[ -z "${WSTEST:-}" ] || address=127.0.0.1 directory=$reports
 	cat >"$reports/server.json" <<-END
-		{"url": "ws://$address:9001", "outdir": "$directory/reports",
+		{"url": "ws://$address:$port", "outdir": "$directory/reports",
 		"cases": $(cases_as_json), "exclude-cases": [], "exclude-agent-cases": {}}
 	END
 	if [ -n "${WSTEST:-}" ]; then
 		"$WSTEST" -m fuzzingserver -s "$reports/server.json" -u 0 >"$work/autobahn-server.log" 2>&1 &
 		pids="$pids $!"
 	else
-		container=$(docker run -d --user "$(id -u):$(id -g)" -p 127.0.0.1::9001 -v "$reports:/work" "$AUTOBAHN" \
+		container=$(docker run -d --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:$port" -v "$reports:/work" "$AUTOBAHN" \
 			wstest -m fuzzingserver -s /work/server.json -u 0)
 		containers="$containers $container"
-		port=$(docker port "$container" 9001 | sed -n '1s/.*://p')
 	fi
 	wait_for_http "$port"
 	client 7200 "(WebSocketAutobahnClient to: 'ws://127.0.0.1:$port') run asString , ' cases done by the client'"

@@ -39,14 +39,21 @@ FAULT = (
 NON_STRICT = {case: FAULT for case in "3.2 3.3 3.4 4.1.3 4.1.4 4.1.5 4.2.3 4.2.4 4.2.5 5.15".split()}
 
 
-def is_in(case, pattern):
-    return fnmatchcase(case, pattern)
-
-
-def expected_count(patterns):
-    """Groups are asked for as a whole."""
-    names = [name for name in GROUPS if any(is_in(f"{name}.1", pattern) for pattern in patterns)]
-    return sum(GROUPS[name] for name in names)
+def check_count(cases, patterns):
+    """Stop when a case is missing that was asked for."""
+    chosen = {name for name in GROUPS if any(fnmatchcase(f"{name}.", pattern) for pattern in patterns)}
+    others = set()
+    for pattern in patterns:
+        if any(fnmatchcase(f"{name}.", pattern) for name in GROUPS):
+            continue
+        # A single case, or a part of a group, whose size is not known here.
+        found = {case for case in cases if fnmatchcase(case, pattern)}
+        if not found:
+            sys.exit(f"There is no case {pattern}")
+        others |= {case for case in found if not any(case.startswith(f"{name}.") for name in chosen)}
+    expected = sum(GROUPS[name] for name in chosen) + len(others)
+    if len(cases) != expected:
+        sys.exit(f"There should be {expected} cases")
 
 
 def main(path, patterns):
@@ -67,10 +74,8 @@ def main(path, patterns):
         print(f"{case}: {behavior}, closing {closing}. {reason or 'WRONG'}")
         if not reason:
             failures.append(case)
-    expected = expected_count(patterns)
     print(f"{agent}: {len(cases)} cases, {', '.join(f'{count} {name}' for name, count in counts.items())}")
-    if len(cases) != expected:
-        sys.exit(f"There should be {expected} cases")
+    check_count(cases, patterns)
     if failures:
         sys.exit(f"{len(failures)} did not pass: {' '.join(failures)}")
 
