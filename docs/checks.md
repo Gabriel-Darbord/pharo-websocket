@@ -42,9 +42,10 @@ The [Autobahn Testsuite](https://github.com/crossbario/autobahn-testsuite) runs 
 Docker image, which exists for amd64 only. On another processor it is slow, so choose a
 few cases with `CASES`.
 
-A script reads the report. Every case that was asked for has to be there, and to pass.
-[The report](zinc.md#the-report-of-autobahn) names the few cases with another result,
-and the sentence of the standard for each.
+Autobahn keeps every message for its report, which takes gigabytes, so each group of cases
+has an Autobahn of its own. A script reads the report. Every case that was asked for
+has to be there, and to pass. [The report](zinc.md#the-report-of-autobahn) names the few
+cases with another result, and the sentence of the standard for each.
 
 ### Exchanges
 

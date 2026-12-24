@@ -74,7 +74,7 @@ def main(path, patterns):
         print(f"{case}: {behavior}, closing {closing}. {reason or 'WRONG'}")
         if not reason:
             failures.append(case)
-    print(f"{agent}: {len(cases)} cases, {', '.join(f'{count} {name}' for name, count in counts.items())}")
+    print(f"{agent}, {' '.join(patterns)}: {len(cases)} cases, {', '.join(f'{count} {name}' for name, count in counts.items())}")
     check_count(cases, patterns)
     if failures:
         sys.exit(f"{len(failures)} did not pass: {' '.join(failures)}")

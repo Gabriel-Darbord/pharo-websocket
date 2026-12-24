@@ -84,9 +84,10 @@ end_all() {
 	containers=''
 }
 
-# Runs a command for at most so many seconds, and shows what it says.
+# Runs a command for at most so many seconds, and shows what it says. What a command that
+# failed has said goes to the errors, because the caller can keep the output for itself.
 within() {
-	local seconds=$1 pid
+	local seconds=$1 pid status=0
 	shift
 	"$@" >"$work/command.log" 2>&1 &
 	pid=$!
@@ -96,13 +97,14 @@ within() {
 		sleep 0.2
 	done
 	if kill -0 "$pid" 2>/dev/null; then
-		tail -60 "$work/command.log"
+		tail -60 "$work/command.log" >&2
 		echo "Stopped after $seconds seconds: $*" >&2
 		return 1
 	fi
-	if ! wait "$pid"; then
-		tail -60 "$work/command.log"
-		echo "Failed: $*" >&2
+	wait "$pid" || status=$?
+	if [ $status -ne 0 ]; then
+		tail -60 "$work/command.log" >&2
+		echo "Failed with status $status: $*" >&2
 		return 1
 	fi
 	cat "$work/command.log"
@@ -216,19 +218,35 @@ prepare_node() {
 
 # --- The checks
 
-# Autobahn wants the cases as a list in JSON.
-cases_as_json() {
-	local case list=''
+# Autobahn keeps everything that it has sent and received for its report. That is some
+# gigabytes for a group of cases, so each group gets an Autobahn of its own.
+for_each_group() {
+	local check=$1 group groups='' of_12='12.1.* 12.2.* 12.3.* 12.4.* 12.5.*'
+	local of_13='13.1.* 13.2.* 13.3.* 13.4.* 13.5.* 13.6.* 13.7.*'
 	set -f
-	for case in $cases; do list="$list, \"$case\""; done
+	for group in $cases; do
+		case $group in
+			'*') groups="$groups 1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.* $of_12 $of_13" ;;
+			'12.*') groups="$groups $of_12" ;;
+			'13.*') groups="$groups $of_13" ;;
+			*) groups="$groups $group" ;;
+		esac
+	done
+	for group in $groups; do
+		set +f
+		"$check" "$group"
+	done
 	set +f
-	echo "[${list#, }]"
 }
 
 # The fuzzing server is the judge of our client.
 check_autobahn-client() {
-	local reports=$work/autobahn-client port container address=0.0.0.0 directory=/work
-	mkdir "$reports"
+	for_each_group judge_client
+}
+
+judge_client() {
+	local reports=$work/autobahn-client/${1//[*]/all} port container='' address=0.0.0.0 directory=/work judge=''
+	mkdir -p "$reports"
 	# Autobahn refuses a request for another port than its own, so both sides of the container
 	# have the same.
 	port=$(uv run --quiet --no-project python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
@@ -236,11 +254,12 @@ check_autobahn-client() {
 	[ -z "${WSTEST:-}" ] || address=127.0.0.1 directory=$reports
 	cat >"$reports/server.json" <<-END
 		{"url": "ws://$address:$port", "outdir": "$directory/reports",
-		"cases": $(cases_as_json), "exclude-cases": [], "exclude-agent-cases": {}}
+		"cases": ["$1"], "exclude-cases": [], "exclude-agent-cases": {}}
 	END
 	if [ -n "${WSTEST:-}" ]; then
 		"$WSTEST" -m fuzzingserver -s "$reports/server.json" -u 0 >"$work/autobahn-server.log" 2>&1 &
-		pids="$pids $!"
+		judge=$!
+		pids="$pids $judge"
 	else
 		container=$(docker run -d --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:$port" -v "$reports:/work" "$AUTOBAHN" \
 			wstest -m fuzzingserver -s /work/server.json -u 0)
@@ -248,7 +267,9 @@ check_autobahn-client() {
 	fi
 	wait_for_http "$port"
 	client 7200 "(WebSocketAutobahnClient to: 'ws://127.0.0.1:$port') run asString , ' cases done by the client'"
-	python autobahn.py "$reports/reports/index.json" "$cases"
+	[ -z "$judge" ] || end "$judge"
+	[ -z "$container" ] || docker rm -f "$container" >/dev/null
+	python autobahn.py "$reports/reports/index.json" "$1"
 }
 
 wait_for_http() {
@@ -263,9 +284,13 @@ wait_for_http() {
 
 # The fuzzing client is the judge of our server.
 check_autobahn-server() {
-	local reports=$work/autobahn-server host=127.0.0.1 directory=/work network=''
-	mkdir "$reports"
 	serve_pharo
+	for_each_group judge_server
+}
+
+judge_server() {
+	local reports=$work/autobahn-server/${1//[*]/all} host=127.0.0.1 directory=/work network=''
+	mkdir -p "$reports"
 	if [ -n "${WSTEST:-}" ]; then
 		directory=$reports
 	elif [ "$(uname -s)" = Linux ]; then
@@ -275,7 +300,7 @@ check_autobahn-server() {
 	fi
 	cat >"$reports/client.json" <<-END
 		{"outdir": "$directory/reports", "servers": [{"agent": "WebSocket", "url": "ws://$host:$echo/echo"}],
-		"cases": $(cases_as_json), "exclude-cases": [], "exclude-agent-cases": {}}
+		"cases": ["$1"], "exclude-cases": [], "exclude-agent-cases": {}}
 	END
 	if [ -n "${WSTEST:-}" ]; then
 		within 7200 "$WSTEST" -m fuzzingclient -s "$reports/client.json" >"$work/autobahn.log"
@@ -285,7 +310,7 @@ check_autobahn-server() {
 			wstest -m fuzzingclient -s /work/client.json >"$work/autobahn.log"
 	fi
 	serves_still
-	python autobahn.py "$reports/reports/index.json" "$cases"
+	python autobahn.py "$reports/reports/index.json" "$1"
 }
 
 # A quarter of the exchanges for each other library in each role.
