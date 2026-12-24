@@ -432,6 +432,15 @@ WebSocket >> leave [
 		do: [ ]
 ]
 
+{ #category : 'private' }
+WebSocket >> messageNotFinished [
+	"The other side has a part of the message, and there is no way to take it back. So the connection closes, unless it does already: then what has arrived is still to be received."
+
+	gate critical: [
+			(self isOpen and: [ isCloseReceived not ]) ifTrue: [
+				self startClosing: WebSocketCloseCode internalError reason: 'A message was not finished' ] ]
+]
+
 { #category : 'receiving' }
 WebSocket >> messagesDo: aBlock [
 	"Give each message to the block, until the connection closes for whatever reason. #closeCode tells it afterwards."
@@ -649,7 +658,6 @@ WebSocket >> sendBinaryDo: aBlock [
 
 { #category : 'private' }
 WebSocket >> sendOpcode: opcode do: aBlock [
-	"The other side has a part of the message when the block fails, and there is no way to take it back. So the connection closes then."
 
 	| message stream |
 	message := WebSocketOutgoingMessage opcode: opcode.
@@ -663,7 +671,7 @@ WebSocket >> sendOpcode: opcode do: aBlock [
 	stream := WebSocketMessageWriteStream on: self message: message isText: opcode = WebSocketFrame text.
 	[
 		aBlock value: stream.
-		stream finish ] ifCurtailed: [ self startClosing: WebSocketCloseCode internalError reason: 'A message was not finished' ]
+		stream finish ] ifCurtailed: [ self messageNotFinished ]
 ]
 
 { #category : 'private' }

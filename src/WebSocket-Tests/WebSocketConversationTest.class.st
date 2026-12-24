@@ -260,6 +260,24 @@ WebSocketConversationTest >> testStreamThatIsNotReadToItsEnd [
 ]
 
 { #category : 'tests - streams' }
+WebSocketConversationTest >> testStreamThatTheOtherSideCutsKeepsWhatArrived [
+	"The message cannot be finished, because the other side has closed. That does not make it this side that closes."
+
+	self openBoth.
+	peer send: 'Hello'.
+	self
+		should: [
+				socket sendTextDo: [ :out |
+						peer startClosing: 1000 reason: 'Enough'.
+						[ socket isOpen ] whileTrue: [ 1 milliSecond wait ].
+						out nextPutAll: 'too late' ] ]
+		raise: WebSocketClosed.
+	self assert: socket receive equals: 'Hello'.
+	self should: [ socket receive ] raise: WebSocketClosed.
+	self assertClosed: socket with: 1000
+]
+
+{ #category : 'tests - streams' }
 WebSocketConversationTest >> testStreams [
 
 	| text stream |
