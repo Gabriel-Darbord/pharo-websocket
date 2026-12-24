@@ -42,6 +42,17 @@ WebSocketProtocolTest >> nextMessage [
 	^ bytes
 ]
 
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testAnswerBeforeFaultIsStillSent [
+	"A good message and a fault come in one piece."
+
+	self openServer.
+	[ socket messagesDo: [ :message | socket send: message ] ] fork.
+	peer send: #[ 16r81 16r82 0 0 0 0 72 105 16r83 16r80 0 0 0 0 ].
+	self assert: peer nextFrame second asString equals: 'Hi'.
+	self assertPeerGetsClose: 1002
+]
+
 { #category : 'tests - text' }
 WebSocketProtocolTest >> testByteOrderMarkStays [
 

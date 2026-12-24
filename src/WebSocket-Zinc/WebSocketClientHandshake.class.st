@@ -99,12 +99,13 @@ WebSocketClientHandshake >> firstBytes [
 
 { #category : 'private' }
 WebSocketClientHandshake >> newHttpClient [
+	"Its timeout is for each step only. The one of the whole handshake is in #responseFrom:, and shall come first."
 
 	| httpClient |
 	httpClient := WebSocketHttpClient new.
 	httpClient
 		checksCertificate: client checksCertificate;
-		timeout: (client timeout asSeconds ceiling max: 1);
+		timeout: client timeout asSeconds ceiling + 1;
 		numberOfRetries: 0;
 		dontFollowRedirects;
 		maximumEntitySize: self class largestRefusal;
@@ -119,8 +120,11 @@ WebSocketClientHandshake >> responseFrom: httpClient [
 	"The one who opens a connection should not have to know what can go wrong within Zinc."
 
 	^ [
-		  httpClient execute.
-		  httpClient response ]
+		  [
+			  httpClient execute.
+			  httpClient response ]
+			  valueWithin: client timeout
+			  onTimeout: [ self fail: 'No answer from ' , client url printString , ' within ' , client timeout humanReadablePrintString ] ]
 		  on: Error - WebSocketHandshakeError
 		  do: [ :error | self fail: 'No connection to ' , client url printString , ': ' , error description ]
 ]

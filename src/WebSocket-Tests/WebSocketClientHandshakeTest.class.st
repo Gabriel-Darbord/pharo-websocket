@@ -62,6 +62,30 @@ WebSocketClientHandshakeTest >> testAddress [
 ]
 
 { #category : 'tests - refusals' }
+WebSocketClientHandshakeTest >> testAnswerWithoutEnd [
+	"There is always something to read, so only a limit for the whole handshake ends it."
+
+	| listener sender |
+	listener := Socket newTCP.
+	listener listenOn: 0 backlogSize: 1 interface: #[ 127 0 0 1 ].
+	sender := [
+		          | peer |
+		          peer := listener waitForAcceptFor: 5.
+		          [
+			          peer sendData: 'HTTP/1.1 101 Switching Protocols' , String crlf.
+			          [ peer sendData: 'X-More: and more' , String crlf ] repeat ]
+			          on: Error
+			          do: [ peer destroy ] ] fork.
+	[
+		self assertRefused: 'No answer from' by: (WebSocketClient new
+				 url: 'ws://127.0.0.1:' , listener localPort printString;
+				 timeout: 500 milliSeconds;
+				 yourself) ] ensure: [
+			sender terminate.
+			listener destroy ]
+]
+
+{ #category : 'tests - refusals' }
 WebSocketClientHandshakeTest >> testCertificateReasons [
 
 	| client |
@@ -174,8 +198,8 @@ WebSocketClientHandshakeTest >> testTimeout [
 	self answer: [ :request |
 			2 seconds wait.
 			self responseTo: request ].
-	self assertRefused: 'No connection to' by: (self client
-			 timeout: 1 second;
+	self assertRefused: 'No answer from' by: (self client
+			 timeout: 500 milliSeconds;
 			 yourself)
 ]
 

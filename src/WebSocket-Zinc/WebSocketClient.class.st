@@ -20,7 +20,7 @@ When the server wants more than an address, tell me first. I can be used again, 
 With wss I check the certificate of the server, which ZnClient does not. Every refusal is a WebSocketHandshakeError.
 
 - compression: what I offer, or nil for no compression.
-- timeout: for each step of the handshake.
+- timeout: for the whole handshake.
 "
 Class {
 	#name : 'WebSocketClient',
@@ -165,7 +165,7 @@ WebSocketClient >> timeout [
 
 { #category : 'accessing' }
 WebSocketClient >> timeout: aDuration [
-	"Whole seconds, because Zinc counts so."
+	"For the whole handshake, from the connection to the last header of the answer."
 
 	timeout := aDuration
 ]

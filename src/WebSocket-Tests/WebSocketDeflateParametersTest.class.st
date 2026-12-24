@@ -113,3 +113,15 @@ WebSocketDeflateParametersTest >> testServerDeclinesInvalidOffers [
 		do: [ :each | self assert: (WebSocketDeflateParameters new answerTo: (self extension: each)) isNil ].
 	self assert: (WebSocketDeflateParameters new answerTo: (WebSocketExtension named: 'foo')) isNil
 ]
+
+{ #category : 'tests' }
+WebSocketDeflateParametersTest >> testServerReadsItsOwnAnswer [
+	"The server does what it has answered, which it does not read from a header."
+
+	| agreed |
+	agreed := WebSocketDeflateParameters fromAnswer: (self small answerTo: (self extension: '; client_max_window_bits')).
+	self assert: agreed serverWindowBits equals: 9.
+	self assert: agreed clientWindowBits equals: 10.
+	self deny: agreed serverKeepsWindow.
+	self deny: agreed clientKeepsWindow
+]

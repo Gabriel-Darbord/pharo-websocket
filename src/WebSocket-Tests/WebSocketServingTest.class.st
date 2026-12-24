@@ -144,6 +144,25 @@ WebSocketServingTest >> testPing [
 ]
 
 { #category : 'tests' }
+WebSocketServingTest >> testServerLimitsTheWindows [
+
+	| socket text |
+	server delegate: ((WebSocketHandler do: [ :each | each messagesDo: [ :message | each send: message ] ])
+			 compression: (WebSocketDeflateParameters new
+					  serverWindowBits: 9;
+					  clientWindowBits: 10;
+					  yourself);
+			 yourself).
+	socket := self open.
+	self assert: socket compression serverWindowBits equals: 9.
+	self assert: socket compression clientWindowBits equals: 10.
+	text := String streamContents: [ :stream | 1 to: 5000 do: [ :i | stream << (i * i) printString ] ].
+	2 timesRepeat: [
+			socket send: text.
+			self assert: socket receive equals: text ]
+]
+
+{ #category : 'tests' }
 WebSocketServingTest >> testServerStops [
 
 	| socket |

@@ -83,14 +83,13 @@ WebSocketOutbox >> addControl: aFrame [
 ]
 
 { #category : 'closing' }
-WebSocketOutbox >> closeAtOnceWith: aFrame [
-	"The other side has broken a rule, so it gets nothing more. When a close frame is waiting already, this one takes its place."
+WebSocketOutbox >> closeAfterFaultWith: aFrame [
+	"The other side has broken a rule. It still gets what was sent before. When a close frame is waiting already, this one takes its place."
 
 	gate critical: [
 			isClosing := true.
 			(isEnded or: [ isCloseTaken ]) ifFalse: [ closeFrame := aFrame ].
-			controls removeAll.
-			messages removeAll.
+			messages := messages select: [ :each | each isFinished ].
 			self startWriting.
 			gate signalAll ]
 ]

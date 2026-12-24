@@ -115,8 +115,9 @@ WebSocketExtension >> asHeader [
 
 { #category : 'accessing' }
 WebSocketExtension >> at: aString add: aValue [
+	"The value is text, as in the header, also when it comes as a number."
 
-	parameters add: aString -> aValue
+	parameters add: aString -> (aValue ifNotNil: [ aValue asString ])
 ]
 
 { #category : 'initialization' }

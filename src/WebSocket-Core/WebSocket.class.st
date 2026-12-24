@@ -60,6 +60,17 @@ WebSocket class >> clientOn: aTransport [
 	^ self new transport: aTransport isClient: true
 ]
 
+{ #category : 'closing' }
+WebSocket class >> closeAll: aCollection within: aDuration [
+	"Say to all at once that this side goes away. Those who have not answered in time are left without a word."
+
+	| end |
+	end := Time millisecondClockValue + aDuration asMilliSeconds.
+	aCollection do: [ :each | each startClosing: WebSocketCloseCode goingAway reason: 'This side stops' ].
+	aCollection do: [ :each | each waitUntilClosedFor: (end - Time millisecondClockValue max: 0) ].
+	aCollection do: [ :each | each abort ]
+]
+
 { #category : 'accessing' }
 WebSocket class >> connections [
 	"Those that are open or still closing."
@@ -69,9 +80,11 @@ WebSocket class >> connections [
 
 { #category : 'class initialization' }
 WebSocket class >> initialize [
+	"Loading a newer version keeps the connections."
 
-	lock := Mutex new.
-	connections := IdentitySet new
+	lock ifNil: [ lock := Mutex new ].
+	connections ifNil: [ connections := IdentitySet new ].
+	SessionManager default registerNetworkClassNamed: self name
 ]
 
 { #category : 'accessing' }
@@ -79,6 +92,13 @@ WebSocket class >> longestWait [
 	"In milliseconds. The process that reads looks at the socket again after it, even when nothing has told it to."
 
 	^ 60000
+]
+
+{ #category : 'accessing' }
+WebSocket class >> millisecondsOfSilence [
+	"After it, a server that leaves takes it that nothing more is on its way."
+
+	^ 200
 ]
 
 { #category : 'accessing' }
@@ -94,11 +114,48 @@ WebSocket class >> register: aConnection [
 	lock critical: [ connections add: aConnection ]
 ]
 
+{ #category : 'private' }
+WebSocket class >> releaseEngines [
+
+	WebSocketDeflateEngine pool removeAll.
+	WebSocketInflateEngine pool removeAll
+]
+
 { #category : 'instance creation' }
 WebSocket class >> serverOn: aTransport [
 	"The handshake is done. Send #start next."
 
 	^ self new transport: aTransport isClient: false
+]
+
+{ #category : 'system startup' }
+WebSocket class >> shutDown: isQuitting [
+	"The image is saved, or quits, or both. An image that goes on keeps its connections."
+
+	self releaseEngines.
+	isQuitting ifTrue: [ self closeAll: self connections within: self timeToQuit ]
+]
+
+{ #category : 'system startup' }
+WebSocket class >> startUp: isStarting [
+	"The connections of a saved image have stayed with the image that was saved. This runs once the system is ready, so that an error is shown as others are."
+
+	isStarting ifFalse: [ ^ self ].
+	WebSocketMask forgetRandomBytes.
+	SessionManager default currentSession addDeferredStartupAction: [ self connections do: [ :each | each abort ] ]
+]
+
+{ #category : 'accessing' }
+WebSocket class >> timeToQuit [
+	"For all connections together."
+
+	^ 2 seconds
+]
+
+{ #category : 'class initialization' }
+WebSocket class >> unload [
+
+	SessionManager default unregisterClassNamed: self name
 ]
 
 { #category : 'private' }
@@ -265,14 +322,15 @@ WebSocket >> errorWhileReading [
 
 { #category : 'reading' }
 WebSocket >> failWith: aCode reason: aString [
-	"RFC 6455, section 7.1.7: tell the other side why, and expect nothing more from it."
+	"RFC 6455, section 7.1.7: tell the other side why, and expect nothing more from it. The messages before the fault were good, and whoever waits for them gets the chance to answer."
 
+	Processor yield.
 	gate critical: [
 			isFailed ifFalse: [
 					isFailed := true.
 					self noteCode: aCode reason: aString ].
 			inbox end.
-			outbox closeAtOnceWith: (WebSocketFrame close: aCode reason: aString) ].
+			outbox closeAfterFaultWith: (WebSocketFrame close: aCode reason: aString) ].
 	self waitUntilCloseSent.
 	self leave
 ]
@@ -358,11 +416,15 @@ WebSocket >> isSecure [
 
 { #category : 'reading' }
 WebSocket >> leave [
-	"See #millisecondsToLeave on my class side."
+	"See #millisecondsToLeave on my class side. A server that hears nothing more does not have to wait so long."
 
-	closeDeadline := self now + self class millisecondsToLeave.
+	| end |
+	end := self now + self class millisecondsToLeave.
 	[
 		[
+			closeDeadline := isClient
+				                 ifTrue: [ end ]
+				                 ifFalse: [ self now + self class millisecondsOfSilence min: end ].
 			input
 				skipAll;
 				readMore ] repeat ]
@@ -737,10 +799,16 @@ WebSocket >> waitUntilCloseSent [
 { #category : 'closing' }
 WebSocket >> waitUntilClosed [
 
+	self waitUntilClosedFor: nil
+]
+
+{ #category : 'private' }
+WebSocket >> waitUntilClosedFor: milliseconds [
+
 	gate
 		when: [ isEnded ]
 		do: [ ]
-		within: nil
+		within: milliseconds
 		ifTimedOut: [ ]
 ]
 
