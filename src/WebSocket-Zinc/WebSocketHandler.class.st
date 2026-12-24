@@ -40,6 +40,13 @@ WebSocketHandler class >> do: aBlock [
 	^ self new setBlock: aBlock
 ]
 
+{ #category : 'testing' }
+WebSocketHandler class >> isWebSocketRequest: aZnRequest [
+	"Whether it asks for a WebSocket, rightly or not. For a delegate that answers pages at the same path."
+
+	^ (WebSocketServerHandshake for: nil request: aZnRequest) asksForWebSocket
+]
+
 { #category : 'accessing' }
 WebSocketHandler >> acceptWhen: aBlock [
 	"The block gets the ZnRequest, and answers whether it is accepted. If not, the client gets 403. For another answer, signal ZnRespond with it:

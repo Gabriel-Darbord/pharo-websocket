@@ -9,7 +9,6 @@ Class {
 	#name : 'WebSocketExchangePlan',
 	#superclass : 'Object',
 	#instVars : [
-		'index',
 		'serverMode',
 		'clientMode',
 		'clientMessages',

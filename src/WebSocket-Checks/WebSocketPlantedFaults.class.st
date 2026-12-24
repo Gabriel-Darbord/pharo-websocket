@@ -8,8 +8,9 @@ An image that somebody works in is no place for me: what else uses the library m
 Class {
 	#name : 'WebSocketPlantedFaults',
 	#superclass : 'Object',
-	#category : 'WebSocket-Checks',
-	#package : 'WebSocket-Checks'
+	#category : 'WebSocket-Checks-Faults',
+	#package : 'WebSocket-Checks',
+	#tag : 'Faults'
 }
 
 { #category : 'running' }

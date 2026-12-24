@@ -153,6 +153,19 @@ WebSocketConversationTest >> testSeveralProcessesSend [
 ]
 
 { #category : 'tests - streams' }
+WebSocketConversationTest >> testStreamIsAskedForTooMuch [
+	"It answers what there is, and does not make room for the rest first."
+
+	| stream |
+	self openBoth.
+	socket send: #[ 1 2 3 ].
+	stream := peer receiveStream.
+	self assertEmpty: (stream next: 0).
+	self assert: (stream next: 2 ** 40) equals: #[ 1 2 3 ].
+	self assertEmpty: (stream next: 2 ** 40)
+]
+
+{ #category : 'tests - streams' }
 WebSocketConversationTest >> testStreamKeepsItsPlace [
 	"Messages that come while a stream is being written wait behind it, even when they fill the queue."
 

@@ -331,6 +331,7 @@ WebSocketInflateEngine >> inflateSome [
 { #category : 'initialization' }
 WebSocketInflateEngine >> initialize [
 
+	super initialize.
 	collection := ByteArray new: self class historyLimit + self class outputSize.
 	source := ByteArray new: self class sourceSize + self class longestHeader + self class margin + 4.
 	position := 0.

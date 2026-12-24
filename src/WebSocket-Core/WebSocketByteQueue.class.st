@@ -68,6 +68,12 @@ WebSocketByteQueue >> isEmpty [
 	^ size = 0
 ]
 
+{ #category : 'testing' }
+WebSocketByteQueue >> isNotEmpty [
+
+	^ size > 0
+]
+
 { #category : 'removing' }
 WebSocketByteQueue >> removeAll [
 

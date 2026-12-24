@@ -54,12 +54,12 @@ WebSocketExtension class >> readFrom: stream [
 	[
 		self skipSpacesOf: stream.
 		stream peekFor: $; ] whileTrue: [
-			| name value |
+			| parameter value |
 			self skipSpacesOf: stream.
-			name := self readTokenFrom: stream.
+			parameter := self readTokenFrom: stream.
 			self skipSpacesOf: stream.
 			value := (stream peekFor: $=) ifTrue: [ self readValueFrom: stream ].
-			extension at: name add: value ].
+			extension at: parameter add: value ].
 	^ extension
 ]
 

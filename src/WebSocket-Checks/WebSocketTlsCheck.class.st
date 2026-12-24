@@ -7,8 +7,9 @@ I open connections with TLS to checks/tls.py, whose certificate nobody has signe
 Class {
 	#name : 'WebSocketTlsCheck',
 	#superclass : 'Object',
-	#category : 'WebSocket-Checks',
-	#package : 'WebSocket-Checks'
+	#category : 'WebSocket-Checks-Security',
+	#package : 'WebSocket-Checks',
+	#tag : 'Security'
 }
 
 { #category : 'running' }

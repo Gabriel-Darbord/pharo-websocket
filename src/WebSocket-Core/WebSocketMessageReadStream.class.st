@@ -81,9 +81,10 @@ WebSocketMessageReadStream >> next [
 
 { #category : 'reading' }
 WebSocketMessageReadStream >> next: anInteger [
-	"Answer fewer elements at the end."
+	"Answer fewer elements at the end. Who limits a message asks for one more than it may have, so take no memory for what may never come."
 
-	^ self emptyChunk species new: anInteger streamContents: [ :stream |
+	(anInteger = 0 or: [ self atEnd ]) ifTrue: [ ^ self emptyChunk ].
+	^ self emptyChunk species new: (anInteger min: chunk size) streamContents: [ :stream |
 			  | missing |
 			  missing := anInteger.
 			  [ missing > 0 and: [ self atEnd not ] ] whileTrue: [

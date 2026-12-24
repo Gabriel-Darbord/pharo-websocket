@@ -1,8 +1,9 @@
 Class {
 	#name : 'WebSocketClientHandshakeTest',
 	#superclass : 'WebSocketServerTestCase',
-	#category : 'WebSocket-Tests',
-	#package : 'WebSocket-Tests'
+	#category : 'WebSocket-Tests-Tests',
+	#package : 'WebSocket-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'helpers' }

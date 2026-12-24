@@ -12,7 +12,6 @@ Class {
 	#instVars : [
 		'pools',
 		'problems',
-		'exchangeCount',
 		'lock',
 		'certificate'
 	],

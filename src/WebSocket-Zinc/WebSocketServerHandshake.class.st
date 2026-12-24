@@ -33,6 +33,12 @@ WebSocketServerHandshake >> acceptingResponse [
 	^ accepting
 ]
 
+{ #category : 'testing' }
+WebSocketServerHandshake >> asksForWebSocket [
+
+	^ self has: 'websocket' in: 'Upgrade' of: request
+]
+
 { #category : 'checking' }
 WebSocketServerHandshake >> checkCompression [
 	"The client writes what it likes best first. An extension that is not known is left out of the answer."
@@ -60,7 +66,7 @@ WebSocketServerHandshake >> checkRequest [
 	request method = #GET ifFalse: [
 			self refuseWith: 405 because: 'A WebSocket opens with GET'.
 			^ response headers at: 'Allow' put: 'GET' ].
-	(self has: 'websocket' in: 'Upgrade' of: request) ifFalse: [ ^ self refuseVersion: 'Only a WebSocket can be opened here' ].
+	self asksForWebSocket ifFalse: [ ^ self refuseVersion: 'Only a WebSocket can be opened here' ].
 	(self has: 'upgrade' in: 'Connection' of: request) ifFalse: [
 		^ self refuseWith: 400 because: 'The header Connection has to say: Upgrade' ].
 	(self header: 'Sec-WebSocket-Version' of: request) = self class version ifFalse: [

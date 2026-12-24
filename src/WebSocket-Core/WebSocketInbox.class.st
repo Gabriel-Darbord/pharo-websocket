@@ -160,8 +160,7 @@ WebSocketInbox >> nextChunkOf: aMessage ifClosed: aBlock [
 	"Answer some bytes of a streamed message, or nil at its end."
 
 	^ gate
-		  when: [
-		  aMessage bytes isEmpty not or: [ aMessage isComplete or: [ aMessage isDropped or: [ isEnded or: [ isDiscarding ] ] ] ] ]
+		  when: [ aMessage bytes isNotEmpty or: [ aMessage isComplete or: [ aMessage isDropped or: [ isEnded or: [ isDiscarding ] ] ] ] ]
 		  do: [
 				  aMessage bytes isEmpty
 					  ifFalse: [ self takeChunkOf: aMessage ]

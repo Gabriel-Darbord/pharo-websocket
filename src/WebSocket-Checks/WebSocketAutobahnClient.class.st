@@ -12,8 +12,9 @@ Class {
 		'url',
 		'agent'
 	],
-	#category : 'WebSocket-Checks',
-	#package : 'WebSocket-Checks'
+	#category : 'WebSocket-Checks-Autobahn',
+	#package : 'WebSocket-Checks',
+	#tag : 'Autobahn'
 }
 
 { #category : 'instance creation' }

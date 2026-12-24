@@ -5,8 +5,9 @@ Class {
 		'handler',
 		'request'
 	],
-	#category : 'WebSocket-Tests',
-	#package : 'WebSocket-Tests'
+	#category : 'WebSocket-Tests-Tests',
+	#package : 'WebSocket-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'helpers' }
@@ -111,6 +112,15 @@ WebSocketServerHandshakeTest >> testExtensionsThatAreNoList [
 
 	self header: 'Sec-WebSocket-Extensions' is: 'permessage-deflate; ='.
 	self assertRefusedWith: 400
+]
+
+{ #category : 'tests - refusing' }
+WebSocketServerHandshakeTest >> testIsWebSocketRequest [
+
+	self assert: (WebSocketHandler isWebSocketRequest: request).
+	self header: 'Upgrade' is: 'WebSocket'.
+	self assert: (WebSocketHandler isWebSocketRequest: request).
+	self deny: (WebSocketHandler isWebSocketRequest: (ZnRequest get: 'http://chat.example.org/chat'))
 ]
 
 { #category : 'tests - refusing' }

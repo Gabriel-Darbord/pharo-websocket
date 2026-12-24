@@ -1,0 +1,42 @@
+name: Changes
+
+# Tells whether the Pharo jobs read what a change touches, for the workflows
+# that call it, so that the list is written once.
+on:
+  workflow_call:
+    outputs:
+      pharo:
+        description: Whether the Pharo jobs read any path the change touches.
+        value: ${{ jobs.changes.outputs.pharo }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pharo: ${{ steps.changes.outputs.pharo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The list holds the paths that no job reads. Any other path runs the
+      # jobs, and so does a run with no base to compare with (a new branch).
+      # --no-renames lists both sides of a move.
+      - name: Tell whether a check reads what changed
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          UNTESTED_BY_PHARO: '^(.*\.md|docs/.*|LICENSE)$'
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo 'pharo=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --no-renames --name-only "$BASE" "$GITHUB_SHA")
+          pharo=$(grep -vE "$UNTESTED_BY_PHARO" <<< "$changed" || true)
+          if [ -n "$pharo" ]; then echo 'pharo=true'; else echo 'pharo=false'; fi >> "$GITHUB_OUTPUT"
