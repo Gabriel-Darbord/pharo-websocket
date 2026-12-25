@@ -115,6 +115,18 @@ WebSocketServerHandshakeTest >> testExtensionsThatAreNoList [
 ]
 
 { #category : 'tests - refusing' }
+WebSocketServerHandshakeTest >> testHost [
+	"RFC 6455, section 4.2.1. Two are refused by RFC 9112, section 3.2."
+
+	request headers removeKey: 'Host'.
+	self assertRefusedWith: 400.
+	self header: 'Host' is: ''.
+	self assertRefusedWith: 400.
+	self header: 'Host' is: #( 'chat.example.org' 'www.example.org' ).
+	self assertRefusedWith: 400
+]
+
+{ #category : 'tests - refusing' }
 WebSocketServerHandshakeTest >> testIsWebSocketRequest [
 
 	self assert: (WebSocketHandler isWebSocketRequest: request).
@@ -139,6 +151,13 @@ WebSocketServerHandshakeTest >> testMethod [
 
 	request method: #POST.
 	self assert: ((self assertRefusedWith: 405) headers at: 'Allow') equals: 'GET'
+]
+
+{ #category : 'tests - refusing' }
+WebSocketServerHandshakeTest >> testOldHttp [
+
+	request requestLine version: 'HTTP/1.0'.
+	self assertRefusedWith: 400
 ]
 
 { #category : 'tests - origin' }

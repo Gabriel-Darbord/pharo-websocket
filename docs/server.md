@@ -58,7 +58,8 @@ handler acceptWhen: [ :request |
 ```
 
 **What is refused in any case.** A request that is no good handshake gets the status
-400, 405 or 426 with a sentence that says what is wrong.
+400, 405 or 426 with a sentence that says what is wrong. Among others, it needs HTTP/1.1
+and one header `Host`.
 
 ## Subprotocols
 

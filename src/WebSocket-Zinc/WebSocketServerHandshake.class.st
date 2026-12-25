@@ -67,6 +67,8 @@ WebSocketServerHandshake >> checkRequest [
 			self refuseWith: 405 because: 'A WebSocket opens with GET'.
 			^ response headers at: 'Allow' put: 'GET' ].
 	self asksForWebSocket ifFalse: [ ^ self refuseVersion: 'Only a WebSocket can be opened here' ].
+	request requestLine version = 'HTTP/1.0' ifTrue: [ ^ self refuseWith: 400 because: 'A WebSocket opens with HTTP/1.1' ].
+	self hasHost ifFalse: [ ^ self refuseWith: 400 because: 'There has to be one header Host' ].
 	(self has: 'upgrade' in: 'Connection' of: request) ifFalse: [
 		^ self refuseWith: 400 because: 'The header Connection has to say: Upgrade' ].
 	(self header: 'Sec-WebSocket-Version' of: request) = self class version ifFalse: [
@@ -87,6 +89,15 @@ WebSocketServerHandshake >> chooseSubprotocol [
 	| wanted |
 	wanted := self elementsOf: 'Sec-WebSocket-Protocol' in: request.
 	subprotocol := handler subprotocols detect: [ :each | wanted includes: each ] ifNone: [ nil ]
+]
+
+{ #category : 'private' }
+WebSocketServerHandshake >> hasHost [
+	"RFC 9112, section 3.2, refuses a request that names two."
+
+	| host |
+	host := request headers at: 'Host' ifAbsent: [ ^ false ].
+	^ host isString and: [ host trimBoth isNotEmpty ]
 ]
 
 { #category : 'private' }
