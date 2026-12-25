@@ -9,6 +9,25 @@ Class {
 	#tag : 'Tests'
 }
 
+{ #category : 'helpers' }
+WebSocketConversationTest >> assertFreeDuring: aBlock [
+	"The block signals that the connection is closed. A handler may take as long as it wants, as a debugger does, and others can still use the connection."
+
+	| isClosed |
+	isClosed := false.
+	aBlock
+		on: WebSocketClosed
+		do: [
+				| done |
+				isClosed := true.
+				done := Semaphore new.
+				[
+					socket abort.
+					done signal ] fork.
+				self deny: (done waitTimeoutMilliseconds: 1000) ].
+	self assert: isClosed
+]
+
 { #category : 'tests - closing' }
 WebSocketConversationTest >> testAbort [
 
@@ -87,6 +106,28 @@ WebSocketConversationTest >> testCloseWakesWhoWaits [
 			do: [ ended signal ] ] fork.
 	socket close.
 	2 timesRepeat: [ self deny: (ended waitTimeoutSeconds: 5) ]
+]
+
+{ #category : 'tests' }
+WebSocketConversationTest >> testErrorsLeaveTheConnectionFree [
+
+	| stream |
+	self openServer.
+	peer sendMaskedFrame: 16r02 payload: #[ 1 ].
+	stream := socket receiveStream.
+	stream next.
+	self assertFreeDuring: [
+			socket sendBinaryDo: [ :out |
+					peer close.
+					socket waitUntilClosed.
+					out
+						nextPut: 1;
+						flush ] ].
+	self assertFreeDuring: [ socket sendBinaryDo: [ :out |  ] ].
+	self assertFreeDuring: [ socket send: 'late' ].
+	self assertFreeDuring: [ socket ping ].
+	self assertFreeDuring: [ socket receive ].
+	self assertFreeDuring: [ stream next ]
 ]
 
 { #category : 'tests' }

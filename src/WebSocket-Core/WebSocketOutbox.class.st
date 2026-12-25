@@ -44,32 +44,37 @@ WebSocketOutbox class >> within: aGate limit: anInteger [
 
 { #category : 'filling' }
 WebSocketOutbox >> add: aMessage size: anInteger within: milliseconds ifClosed: closedBlock ifTimedOut: timeoutBlock [
-	"Put a new message at the end, with the bytes that it already has."
+	"Put a new message at the end, with the bytes that it already has. The two blocks run without the lock."
 
-	| size |
+	| size isAdded |
 	size := anInteger + WebSocketOutgoingMessage charge.
-	^ gate
-		  when: [ self isClosed or: [ self hasRoomFor: size ] ]
-		  do: [
-				  self isClosed ifTrue: [ ^ closedBlock value ].
-				  messages addLast: aMessage.
-				  self noteAdded: size ]
-		  within: milliseconds
-		  ifTimedOut: timeoutBlock
+	isAdded := gate
+		           when: [ self isClosed or: [ self hasRoomFor: size ] ]
+		           do: [
+				           self isClosed ifFalse: [
+						           messages addLast: aMessage.
+						           self noteAdded: size ].
+				           self isClosed not ]
+		           within: milliseconds
+		           ifTimedOut: [ ^ timeoutBlock value ].
+	isAdded ifFalse: [ closedBlock value ]
 ]
 
 { #category : 'filling' }
 WebSocketOutbox >> add: bytes to: aMessage ifClosed: aBlock [
-	"The message is one that is written as a stream. Those behind it can have taken all my room, and cannot go before it ends, so it may always have one part here."
+	"The message is one that is written as a stream. Those behind it can have taken all my room, and cannot go before it ends, so it may always have one part here. The block runs without the lock."
 
-	^ gate
-		  when: [ self isClosed or: [ aMessage isWaiting or: [ self hasRoomFor: bytes size ] ] ]
-		  do: [
-				  self isClosed ifTrue: [ ^ aBlock value ].
-				  aMessage add: bytes.
-				  self noteAdded: bytes size ]
-		  within: nil
-		  ifTimedOut: [ ]
+	| isAdded |
+	isAdded := gate
+		           when: [ self isClosed or: [ aMessage isWaiting or: [ self hasRoomFor: bytes size ] ] ]
+		           do: [
+				           self isClosed ifFalse: [
+						           aMessage add: bytes.
+						           self noteAdded: bytes size ].
+				           self isClosed not ]
+		           within: nil
+		           ifTimedOut: [ ].
+	isAdded ifFalse: [ aBlock value ]
 ]
 
 { #category : 'filling' }
@@ -130,11 +135,15 @@ WebSocketOutbox >> end [
 
 { #category : 'filling' }
 WebSocketOutbox >> finish: aMessage ifClosed: aBlock [
+	"The block runs without the lock."
 
-	gate critical: [
-			self isClosed ifTrue: [ ^ aBlock value ].
-			aMessage finish.
-			self startWriting ]
+	| isFinished |
+	isFinished := gate critical: [
+			              self isClosed ifFalse: [
+					              aMessage finish.
+					              self startWriting ].
+			              self isClosed not ].
+	isFinished ifFalse: [ aBlock value ]
 ]
 
 { #category : 'private' }

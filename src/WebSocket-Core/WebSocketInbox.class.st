@@ -158,20 +158,26 @@ WebSocketInbox >> isWholeReady [
 
 { #category : 'taking' }
 WebSocketInbox >> nextChunkOf: aMessage ifClosed: aBlock [
-	"Answer some bytes of a streamed message, or nil at its end."
+	"Answer some bytes of a streamed message, or nil at its end. The block runs without the lock."
 
-	^ gate
-		  when: [ aMessage bytes isNotEmpty or: [ aMessage isComplete or: [ aMessage isDropped or: [ isEnded or: [ isDiscarding ] ] ] ] ]
-		  do: [
-				  aMessage bytes isEmpty
-					  ifFalse: [ self takeChunkOf: aMessage ]
-					  ifTrue: [
-							  (aMessage isDropped or: [ aMessage isComplete not ]) ifTrue: [ ^ aBlock value ].
-							  messages remove: aMessage ifAbsent: [ ].
-							  gate signalAll.
-							  nil ] ]
-		  within: nil
-		  ifTimedOut: [ ]
+	| chunk isCut |
+	chunk := gate
+		         when: [
+		         aMessage bytes isNotEmpty or: [ aMessage isComplete or: [ aMessage isDropped or: [ isEnded or: [ isDiscarding ] ] ] ] ]
+		         do: [
+				         isCut := aMessage bytes isEmpty and: [ aMessage isDropped or: [ aMessage isComplete not ] ].
+				         aMessage bytes isEmpty
+					         ifFalse: [ self takeChunkOf: aMessage ]
+					         ifTrue: [
+							         isCut ifFalse: [
+									         messages remove: aMessage ifAbsent: [ ].
+									         gate signalAll ].
+							         nil ] ]
+		         within: nil
+		         ifTimedOut: [ ].
+	^ isCut
+		  ifTrue: [ aBlock value ]
+		  ifFalse: [ chunk ]
 ]
 
 { #category : 'initialization' }
@@ -179,6 +185,17 @@ WebSocketInbox >> patience: millisecondsOrNil [
 	"How long the process that reads waits for room. nil sets no limit."
 
 	patience := millisecondsOrNil
+]
+
+{ #category : 'private' }
+WebSocketInbox >> reasonToStop [
+	"Answer an error when nothing more can be put into me, or nil."
+
+	isEnded ifTrue: [ ^ WebSocketTransportError new messageText: 'The connection has ended' ].
+	isRefused ifFalse: [ ^ nil ].
+	^ WebSocketProtocolError new
+		  code: WebSocketCloseCode tooBig;
+		  messageText: 'The message has more than ' , limit printString , ' bytes'
 ]
 
 { #category : 'private' }
@@ -247,19 +264,19 @@ WebSocketInbox >> takeWithin: milliseconds ifTimedOut: aBlock [
 
 { #category : 'private' }
 WebSocketInbox >> waitUntil: roomBlock thenDo: aBlock [
-	"For the process that reads from the network."
+	"For the process that reads from the network. The errors are signaled without the lock."
 
-	gate
-		when: [ isDiscarding or: [ isEnded or: [ isRefused or: [ self hasRoom: roomBlock ] ] ] ]
-		do: [
-				isDiscarding ifTrue: [ ^ self ].
-				isEnded ifTrue: [ WebSocketTransportError signal: 'The connection has ended' ].
-				isRefused ifTrue: [
-					WebSocketProtocolError
-						signalCode: WebSocketCloseCode tooBig
-						reason: 'The message has more than ' , limit printString , ' bytes' ].
-				aBlock value ]
-		within: patience
-		ifTimedOut: [
-		WebSocketTimeout signal: 'This side has received nothing for too long, so it cannot know whether the other side is still there' ]
+	| error |
+	error := gate
+		         when: [ isDiscarding or: [ isEnded or: [ isRefused or: [ self hasRoom: roomBlock ] ] ] ]
+		         do: [
+				         isDiscarding ifTrue: [ ^ self ].
+				         self reasonToStop ifNil: [
+						         aBlock value.
+						         nil ] ]
+		         within: patience
+		         ifTimedOut: [
+				         WebSocketTimeout new messageText:
+					         'This side has received nothing for too long, so it cannot know whether the other side is still there' ].
+	error ifNotNil: [ error signal ]
 ]

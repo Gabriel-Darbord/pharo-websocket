@@ -520,9 +520,10 @@ WebSocket >> ping [
 	number := self sendPing.
 	gate
 		when: [ pingsAnswered >= number or: [ isEnded ] ]
-		do: [ pingsAnswered >= number ifFalse: [ ^ self signalClosed ] ]
+		do: [ ]
 		within: options pingTimeout asMilliSeconds
 		ifTimedOut: [ ^ WebSocketTimeout signal: 'The other side does not answer a ping' ].
+	pingsAnswered >= number ifFalse: [ ^ self signalClosed ].
 	^ Duration microSeconds: Time microsecondClockValue - start
 ]
 
