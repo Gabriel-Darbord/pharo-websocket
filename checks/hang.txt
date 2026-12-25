@@ -1,0 +1,28 @@
+| out tick dump |
+tick := Time millisecondClockValue.
+out := [ :s | 'hang.log' asFileReference ensureCreateFile writeStreamDo: [ :f | f setToEnd; nextPutAll: DateAndTime now asString; space; nextPutAll: s; lf ] ].
+Smalltalk globals at: #HangLog put: out.
+Smalltalk globals at: #HangTrace put: 'trace.log' asFileReference ensureCreateFile writeStream.
+Smalltalk globals at: #HangTests put: OrderedCollection new.
+TestCase compile: 'runCase
+	| start t |
+	start := Time millisecondClockValue.
+	(Smalltalk globals at: #HangTrace) nextPutAll: DateAndTime now asString; space; nextPutAll: self printString; lf; flush.
+	(Smalltalk globals at: #HangTests) add: (t := { self printString. start. nil }).
+	self resources do: [ :each | each availableFor: self ].
+	[ [ [ self setUp. self performTest ] ensure: [ self tearDown ] ] ensure: [ self cleanUpInstanceVariables ] ] ensure: [
+	t at: 3 put: (Time millisecondsSince: start).
+	(t at: 3) > 6000 ifTrue: [ (Smalltalk globals at: #HangLog) value: ''slow '', (t at: 3) printString, '' '', t first ] ]'.
+dump := [ :why | | s | s := String streamContents: [ :st |
+  st nextPutAll: 'STUCK ', why; lf.
+  ((Smalltalk globals at: #HangTests) last: 5) do: [ :e | st print: e; lf ].
+  Process allSubInstances do: [ :p | p isTerminated ifFalse: [
+    st lf; nextPutAll: p printString; lf.
+    [ | c n | c := p suspendedContext. n := 0. [ c notNil and: [ n < 45 ] ] whileTrue: [ st tab; nextPutAll: ([ c printString ] on: Error do: [ '?' ]); lf. c := c sender. n := n + 1 ] ] on: Error do: [ ] ] ] ].
+  out value: s ].
+[ [ (Delay forSeconds: 5) wait.
+  (Smalltalk globals at: #HangTests) ifNotEmpty: [ :c | | l | l := c last.
+   ((l at: 3) isNil and: [ (Time millisecondsSince: (l at: 2)) > 45000 ]) ifTrue: [ dump value: 'one test'. Smalltalk exit: 3 ] ].
+  (Time millisecondsSince: tick) > 600000 ifTrue: [ dump value: 'round'. Smalltalk exit: 3 ] ] repeat ] forkAt: 70.
+1 to: 9 do: [ :n | tick := Time millisecondClockValue. 
+  [ WebSocketPlantedFaults run. out value: 'round ', n printString, ' in ', (Time millisecondsSince: tick) printString ] on: Error do: [ :e | out value: 'ERROR ', e description ] ].

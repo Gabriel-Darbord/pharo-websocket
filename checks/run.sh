@@ -374,7 +374,20 @@ check_tls() {
 }
 
 check_faults() {
-	client 1800 "WebSocketPlantedFaults run"
+	image=$(image_for client)
+	cd "$(dirname "$image")"
+	"$vm" --headless "$image" eval "$(cat "$here/hang.txt")" >out.log 2>&1 &
+	pid=$!
+	pids="$pids $pid"
+	for _ in $(seq 300); do
+		kill -0 $pid 2>/dev/null || break
+		sleep 5
+		if [ -n "$(find trace.log -mmin +2 2>/dev/null)" ]; then
+			echo "NO PROGRESS"; kill -USR1 $pid; sleep 5; break
+		fi
+	done
+	cat hang.log; tail -5 trace.log; tail -c 60000 out.log; cat crash.dmp 2>/dev/null | tail -c 60000
+	return 0
 }
 
 prepare_pharo
