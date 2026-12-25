@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Keeps the commits that the workflows pin their actions to current, in one
+  # pull request a month.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  # The WebSockets for Node that the checks compare with.
+  - package-ecosystem: npm
+    directory: /checks
+    schedule:
+      interval: monthly

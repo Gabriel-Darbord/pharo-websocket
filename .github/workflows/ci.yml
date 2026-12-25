@@ -1,0 +1,111 @@
+name: CI
+
+# Every push to main and every pull request runs this workflow, so its gate
+# always reports. changes.yml tells whether a job reads what the change
+# touches. The jobs that no merge waits for run in optional.yml.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.pharo == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        smalltalk: [ Pharo64-13, Pharo64-14 ]
+    name: ${{ matrix.smalltalk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
+        with:
+          smalltalk-image: ${{ matrix.smalltalk }}
+      - run: smalltalkci -s ${{ matrix.smalltalk }}
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        timeout-minutes: 15
+
+  # Every case of the Autobahn test suite, for the client and for the server.
+  # The parts take about the same time.
+  autobahn:
+    needs: changes
+    if: needs.changes.outputs.pharo == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pharo: [ 130, 140 ]
+        part: [ protocol, compression 1, compression 2, compression 3 ]
+        include:
+          - part: protocol
+            cases: 1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.*
+          - part: compression 1
+            cases: 12.2.* 12.3.*
+          - part: compression 2
+            cases: 12.1.* 12.4.* 12.5.* 13.1.*
+          - part: compression 3
+            cases: 13.2.* 13.3.* 13.4.* 13.5.* 13.6.* 13.7.*
+    name: Autobahn with Pharo ${{ matrix.pharo }}, ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.21
+          enable-cache: false
+      - run: checks/run.sh autobahn-client autobahn-server
+        env:
+          PHARO: ${{ matrix.pharo }}
+          CASES: ${{ matrix.cases }}
+        timeout-minutes: 60
+
+  # docs/checks.md says what each of them does. The programs they compare with
+  # are pinned. The connections stay open for ten minutes when somebody runs
+  # the check by hand, and for one here.
+  checks:
+    needs: changes
+    if: needs.changes.outputs.pharo == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pharo: [ 130, 140 ]
+    name: Checks with Pharo ${{ matrix.pharo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.21
+          enable-cache: false
+      - run: checks/run.sh exchanges hostile connections session tls faults
+        env:
+          PHARO: ${{ matrix.pharo }}
+          SECONDS_OPEN: 60
+        timeout-minutes: 45
+
+  # The one check to require: it passes when every job above passed, or was
+  # skipped because the change touches nothing it reads. A skipped matrix job
+  # reports under its unexpanded name, so requiring the matrix's own names
+  # would wait forever.
+  gate:
+    name: All jobs passed
+    needs: [changes, build, autobahn, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job
+        run: test "${{ needs.changes.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}" = true
