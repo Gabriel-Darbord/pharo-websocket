@@ -196,6 +196,16 @@ WebSocket >> brokenBy: anError [
 ]
 
 { #category : 'private' }
+WebSocket >> bytesOf: aCollection [
+	"Answer a copy, which lets the application go on using its bytes. What does not fit into a byte is an error here, where the one who sends sees it, and not later in the process that writes."
+
+	aCollection isString ifTrue: [ WebSocketError signal: 'A binary message has bytes, and no characters' ].
+	^ [ ByteArray withAll: aCollection ]
+		  on: Error
+		  do: [ WebSocketError signal: 'A message is a String, or a ByteArray' ]
+]
+
+{ #category : 'private' }
 WebSocket >> checkCloseDeadline: now [
 
 	(closeDeadline isNotNil and: [ now >= closeDeadline ]) ifTrue: [
@@ -644,9 +654,8 @@ WebSocket >> send: bytes opcode: opcode within: milliseconds [
 
 { #category : 'sending' }
 WebSocket >> sendBinary: aByteArray [
-	"The copy lets the application go on using its bytes."
 
-	self send: aByteArray copy opcode: WebSocketFrame binary within: nil
+	self send: (self bytesOf: aByteArray) opcode: WebSocketFrame binary within: nil
 ]
 
 { #category : 'sending' }
@@ -741,6 +750,7 @@ WebSocket >> startWith: aByteArray [
 			deflater := compression deflaterForClient: isClient.
 			inflater := compression inflaterForClient: isClient ].
 	inbox := WebSocketInbox within: gate limit: options maximumMessageSize.
+	inbox patience: options millisecondsToFindDeadPeer.
 	outbox := WebSocketOutbox within: gate limit: options maximumPendingBytes.
 	self createWriter.
 	self createReceiver: aByteArray.
@@ -775,7 +785,7 @@ WebSocket >> trySend: aStringOrByteArray [
 
 	^ aStringOrByteArray isString
 		  ifTrue: [ self send: (WebSocketUTF8 encode: aStringOrByteArray) opcode: WebSocketFrame text within: 0 ]
-		  ifFalse: [ self send: aStringOrByteArray copy opcode: WebSocketFrame binary within: 0 ]
+		  ifFalse: [ self send: (self bytesOf: aStringOrByteArray) opcode: WebSocketFrame binary within: 0 ]
 ]
 
 { #category : 'reading' }

@@ -74,7 +74,9 @@ long as there is something to write.
 
 When nothing has come for `pingInterval`, the connection asks the other side with a
 ping. Without an answer in `pingTimeout`, it ends with the code 1006. You need not
-do anything for that. `ping` asks at once, and answers how long it took.
+do anything for that but receive: a connection that is full of messages reads no more,
+see [Limits](limits.md#when-you-do-not-receive). `ping` asks at once, and answers how
+long it took.
 
 ## Closing
 

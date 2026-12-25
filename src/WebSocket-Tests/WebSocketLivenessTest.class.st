@@ -22,6 +22,21 @@ WebSocketLivenessTest >> testDeadPeerIsFound [
 ]
 
 { #category : 'tests' }
+WebSocketLivenessTest >> testDeadPeerIsFoundBehindMessagesThatNobodyReceives [
+	"The connection reads no more, so it cannot see an answer to a ping, nor the end of the network connection."
+
+	options
+		pingInterval: 20 milliSeconds;
+		pingTimeout: 20 milliSeconds.
+	self openServer.
+	peer sendMessages: WebSocketInbox largestCount + 100.
+	peer close.
+	self assertClosed: socket within: 5 seconds with: 1006.
+	WebSocketInbox largestCount timesRepeat: [ self assert: socket receive equals: 'a' ].
+	self should: [ socket receive ] raise: WebSocketClosed
+]
+
+{ #category : 'tests' }
 WebSocketLivenessTest >> testNoPings [
 
 	options pingInterval: nil.
@@ -75,6 +90,22 @@ WebSocketLivenessTest >> testSilentPeerThatAnswersStays [
 	(Delay forMilliseconds: 100) wait.
 	self assert: socket isOpen.
 	self assert: peer isOpen
+]
+
+{ #category : 'tests' }
+WebSocketLivenessTest >> testSlowProgramKeepsItsConnection [
+	"It takes much longer for all messages than the times of a ping, but never so long for one."
+
+	options
+		maximumMessageSize: 10;
+		pingInterval: 100 milliSeconds;
+		pingTimeout: 100 milliSeconds.
+	self openServer.
+	40 timesRepeat: [ peer sendMaskedFrame: 16r81 payload: '0123456789' asByteArray ].
+	40 timesRepeat: [
+			(Delay forMilliseconds: 10) wait.
+			self assert: socket receive equals: '0123456789' ].
+	self assert: socket isOpen
 ]
 
 { #category : 'tests' }

@@ -10,8 +10,8 @@ I am the limits and the times of a connection.
 - maximumPendingBytes: how many bytes may wait to be sent. Who sends more has to wait.
 - sendTimeout: how long the other side may take to read one frame of ours, 64 kilobytes at most. After that the connection ends.
 - closeTimeout: how long a closing connection waits for the other side.
-- pingInterval: after how much silence I ask the other side whether it is still there. nil never asks.
-- pingTimeout: how long it may take to answer. After that the connection ends.
+- pingInterval: after how much silence I ask the other side whether it is still there. nil never asks, and does not find a peer that vanished without closing its network connection.
+- pingTimeout: how long it may take to answer. After that the connection ends. It also ends when the application takes nothing out of a full inbox for these two times together.
 - compressionThreshold: messages with fewer bytes are sent as they are.
 "
 Class {
@@ -90,6 +90,13 @@ WebSocketOptions >> maximumPendingBytes [
 WebSocketOptions >> maximumPendingBytes: anInteger [
 
 	maximumPendingBytes := anInteger
+]
+
+{ #category : 'accessing' }
+WebSocketOptions >> millisecondsToFindDeadPeer [
+	"From the last sign of the other side until the connection ends, or nil when nobody asks."
+
+	^ pingInterval ifNotNil: [ (pingInterval + pingTimeout) asMilliSeconds ]
 ]
 
 { #category : 'accessing' }

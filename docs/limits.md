@@ -16,7 +16,7 @@ handler options
 | `maximumPendingBytes` | 1 MB | how much may wait to be sent. `send:` waits then. |
 | `sendTimeout` | 30 seconds | how long the network may take for one frame, which has 64 KB at most |
 | `closeTimeout` | 5 seconds | how long a closing connection waits for the other side |
-| `pingInterval` | 20 seconds | after how much silence it sends a ping. `nil` never asks. |
+| `pingInterval` | 20 seconds | after how much silence it sends a ping. `nil` never asks, and does not find a peer that vanished without closing its network connection. |
 | `pingTimeout` | 20 seconds | how long the answer to a ping may take |
 | `compressionThreshold` | 64 bytes | smaller messages are not compressed |
 
@@ -34,11 +34,26 @@ The options of a handler are for the connections that open after you changed the
 | announces a frame of 2^63 bytes or more | code 1002 at once, because no frame can be so large |
 | announces a frame of almost 2^63 bytes | nothing is reserved for it. It ends as every message that is too large. |
 | sends fragments without an end | the same, and code 1008 when more than 1024 of them in one message are empty |
-| sends thousands of small messages that you do not receive | after 4096 of them, the connection stops reading until you do |
+| sends compressed fragments without an end that hold nothing | code 1008 after 64 KB that gave not one byte, or hardly any |
+| sends thousands of small messages that you do not receive | after 4096 of them, the connection stops reading until you do, see [below](#when-you-do-not-receive) |
 | sends pings and does not read the answers | after 100 waiting answers, the connection stops reading |
 | does not read | `send:` waits, and the connection ends with 1006 after `sendTimeout` |
 | goes away without a word, or sends half a frame and stops | 1006 after `pingInterval` and `pingTimeout` |
 | does not answer when you close | the connection ends after `closeTimeout` |
+
+### When you do not receive
+
+When `maximumMessageSize` or 4096 messages wait for your program, the connection reads
+no more. Then the other side has to wait. But the connection cannot see any more either
+whether the other side is still there. So it ends with 1006 when your program takes
+nothing for `pingInterval` and `pingTimeout` together. What has arrived in full can
+still be received.
+
+When your program works on one message for longer than that, while many others wait,
+choose a longer `pingInterval`. With `nil`, the connection waits without an end, for a
+peer that is gone too.
+
+### Memory
 
 A message waits as bytes, and becomes a string when you receive it. So a connection
 can take a few times `maximumMessageSize` of memory for a moment. Choose this limit

@@ -1,7 +1,7 @@
 "
 I hold the messages that a connection has received, until the application takes them.
 
-The process that reads from the network puts bytes into me: #begin:, #add:from:to:, #finish. It has to wait when I hold as many bytes as my limit. Then it reads no more from the network either, and the other side finds that it cannot send. So a message can be larger than memory, as long as the application reads it as a stream.
+The process that reads from the network puts bytes into me: #begin:, #add:from:to:, #finish. It has to wait when I hold as many bytes as my limit. Then it reads no more from the network either, and the other side finds that it cannot send. So a message can be larger than memory, as long as the application reads it as a stream. But then nobody sees either whether the other side is still there. So when the application takes nothing for the time of my patience, I end the connection.
 
 The application takes messages out: #takeWithin:ifTimedOut:, #takeStreamedWithin:ifTimedOut:. When it asks for a whole message and that one alone fills me, the message is too large: I refuse it, and the connection closes with the code 1009.
 
@@ -22,7 +22,8 @@ Class {
 		'isFull',
 		'isRefused',
 		'isDiscarding',
-		'isEnded'
+		'isEnded',
+		'patience'
 	],
 	#category : 'WebSocket-Core-Messages',
 	#package : 'WebSocket-Core',
@@ -173,6 +174,13 @@ WebSocketInbox >> nextChunkOf: aMessage ifClosed: aBlock [
 		  ifTimedOut: [ ]
 ]
 
+{ #category : 'initialization' }
+WebSocketInbox >> patience: millisecondsOrNil [
+	"How long the process that reads waits for room. nil sets no limit."
+
+	patience := millisecondsOrNil
+]
+
 { #category : 'private' }
 WebSocketInbox >> removeFirst [
 
@@ -251,6 +259,7 @@ WebSocketInbox >> waitUntil: roomBlock thenDo: aBlock [
 						signalCode: WebSocketCloseCode tooBig
 						reason: 'The message has more than ' , limit printString , ' bytes' ].
 				aBlock value ]
-		within: nil
-		ifTimedOut: [ ]
+		within: patience
+		ifTimedOut: [
+		WebSocketTimeout signal: 'This side has received nothing for too long, so it cannot know whether the other side is still there' ]
 ]

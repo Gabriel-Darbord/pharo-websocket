@@ -306,3 +306,20 @@ WebSocketConversationTest >> testTextAndBinary [
 	self assert: peer receive equals: ''.
 	self assert: peer receive equals: #[  ]
 ]
+
+{ #category : 'tests' }
+WebSocketConversationTest >> testWhatIsNoBytesIsRefusedAtOnce [
+	"The one that sends it gets the error, and the connection stays open."
+
+	self openBoth.
+	{
+		#( 1000 $a ).
+		(IntegerArray with: 1000).
+		42.
+		nil } do: [ :each |
+			self should: [ socket send: each ] raise: WebSocketError.
+			self should: [ socket trySend: each ] raise: WebSocketError ].
+	self should: [ socket sendBinary: 'text' ] raise: WebSocketError.
+	socket send: #( 1 2 3 ).
+	self assert: peer receive equals: #[ 1 2 3 ]
+]

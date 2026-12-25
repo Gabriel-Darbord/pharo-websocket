@@ -3,7 +3,7 @@ I am the server that the other programs in checks/ talk to.
 
 	WebSocketCheckServer run ""prints a line such as: listening echo=9001 modes=9002,9003""
 
-- echo: sends back what comes. The path /state answers what is left of all connections.
+- echo: sends back what comes. The path /state answers what is left of all connections, and /deaf never receives.
 - modes: one port for each way to compress, for random exchanges. The path /exchange does the one that its query names by seed and index, and /report answers what was wrong.
 "
 Class {
@@ -46,12 +46,17 @@ WebSocketCheckServer >> certificate: aPath [
 WebSocketCheckServer >> echo [
 
 	| handler |
-	handler := WebSocketHandler do: [ :socket :request |
-			           request uri path = 'state'
-				           ifTrue: [ socket send: self state ]
-				           ifFalse: [ socket messagesDo: [ :message | socket send: message ] ] ].
+	handler := WebSocketHandler do: [ :socket :request | self echo: socket for: request uri path ].
 	handler allowAnyOrigin.
 	^ handler
+]
+
+{ #category : 'handlers' }
+WebSocketCheckServer >> echo: aWebSocket for: aPath [
+
+	aPath = 'state' ifTrue: [ ^ aWebSocket send: self state ].
+	aPath = 'deaf' ifTrue: [ ^ [ aWebSocket isOpen ] whileTrue: [ (Delay forMilliseconds: 100) wait ] ].
+	aWebSocket messagesDo: [ :message | aWebSocket send: message ]
 ]
 
 { #category : 'handlers' }

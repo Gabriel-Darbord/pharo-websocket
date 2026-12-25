@@ -22,6 +22,48 @@ WebSocketLimitsTest >> testAnnouncedLengthCostsNothing [
 ]
 
 { #category : 'tests' }
+WebSocketLimitsTest >> testCompressedByteByByte [
+	"Data with a flush after each byte has far more bytes compressed, and is still good. The first two bytes of each part are the letter, the others an empty block."
+
+	| part |
+	self openServerWith: WebSocketDeflateParameters new.
+	part := #[ 16r4A 4 0 0 0 16rFF 16rFF ].
+	peer sendMaskedFrame: 16r41 payload: part.
+	[
+		19998 timesRepeat: [ peer sendMaskedFrame: 16r00 payload: part ].
+		peer sendMaskedFrame: 16r80 payload: #[ 16r4A 4 0 ] ] fork.
+	self assert: socket receive equals: (String new: 20000 withAll: $a)
+]
+
+{ #category : 'tests' }
+WebSocketLimitsTest >> testCompressedFragmentsWithoutData [
+	"Each is an empty block that is stored as it is. It has bytes, but gives none."
+
+	self openServerWith: WebSocketDeflateParameters new.
+	peer sendMaskedFrame: 16r41 payload: #[ 0 0 0 16rFF 16rFF ].
+	[
+		[ 50000 timesRepeat: [ peer sendMaskedFrame: 16r00 payload: #[ 0 0 0 16rFF 16rFF ] ] ]
+			on: WebSocketError
+			do: [ ] ] fork.
+	self assertPeerGetsClose: 1008
+]
+
+{ #category : 'tests' }
+WebSocketLimitsTest >> testCompressedFrameWithoutData [
+	"The same in one frame, which has not ended yet."
+
+	self openServerWith: WebSocketDeflateParameters new.
+	peer send: #[ 16rC1 16rFF 0 0 0 0 16r40 0 0 0 0 0 0 0 ].
+	[
+		[
+			50 timesRepeat: [
+				peer send: (ByteArray streamContents: [ :stream | 1000 timesRepeat: [ stream nextPutAll: #[ 0 0 0 16rFF 16rFF ] ] ]) ] ]
+			on: WebSocketError
+			do: [ ] ] fork.
+	self assertPeerGetsClose: 1008
+]
+
+{ #category : 'tests' }
 WebSocketLimitsTest >> testEndlessEmptyFragments [
 
 	self openServer.
@@ -55,6 +97,18 @@ WebSocketLimitsTest >> testMessageTooLarge [
 	self should: [ peer receive ] raise: WebSocketClosed.
 	self assertClosed: peer with: 1009.
 	self assertClosed: socket with: 1009
+]
+
+{ #category : 'tests' }
+WebSocketLimitsTest >> testMessagesBeyondTheCount [
+	"However small they are, no more than so many wait. The others come when there is room."
+
+	self openServer.
+	peer sendMessages: WebSocketInbox largestCount + 100.
+	(Delay forMilliseconds: 50) wait.
+	self assert: ((socket instVarNamed: #inbox) instVarNamed: #messages) size equals: WebSocketInbox largestCount.
+	WebSocketInbox largestCount + 100 timesRepeat: [ self assert: socket receive equals: 'a' ].
+	self assert: socket isOpen
 ]
 
 { #category : 'tests' }

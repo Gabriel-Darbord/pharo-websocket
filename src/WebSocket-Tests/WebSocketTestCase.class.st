@@ -33,6 +33,15 @@ WebSocketTestCase >> assertClosed: aWebSocket with: aCode [
 ]
 
 { #category : 'asserting' }
+WebSocketTestCase >> assertClosed: aWebSocket within: aDuration with: aCode [
+	"For a fault that would leave the connection open for ever."
+
+	aWebSocket waitUntilClosedFor: aDuration asMilliSeconds.
+	self assert: aWebSocket isClosed.
+	self assert: aWebSocket closeCode equals: aCode
+]
+
+{ #category : 'asserting' }
 WebSocketTestCase >> assertPeerGetsClose: aCode [
 	"The next frame is a close frame with this code, and nothing follows it. The peer closes the connection then, as it should, so that nobody has to wait for it."
 

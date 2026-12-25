@@ -133,6 +133,13 @@ WebSocketRawPeer >> sendMaskedFrame: firstByte payload: aByteArray [
 	self send: (self headerOf: firstByte size: aByteArray size maskBit: 128) , key , (self mask: aByteArray with: key)
 ]
 
+{ #category : 'sending' }
+WebSocketRawPeer >> sendMessages: anInteger [
+	"Small texts, all in one part, as a client."
+
+	self send: (ByteArray streamContents: [ :stream | anInteger timesRepeat: [ stream nextPutAll: #[ 16r81 16r81 0 0 0 0 97 ] ] ])
+]
+
 { #category : 'initialization' }
 WebSocketRawPeer >> setTransport: aTransport [
 

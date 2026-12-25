@@ -24,7 +24,8 @@ Class {
 		'opcode',
 		'isFinal',
 		'length',
-		'mask'
+		'mask',
+		'fruitless'
 	],
 	#category : 'WebSocket-Core-Frames',
 	#package : 'WebSocket-Core',
@@ -36,6 +37,20 @@ WebSocketReceiver class >> largestEmptyFrameCount [
 	"Frames without a payload cost no memory, so nothing else would stop a message that has no end."
 
 	^ 1024
+]
+
+{ #category : 'accessing' }
+WebSocketReceiver class >> largestFruitlessSize [
+	"Compressed data can go on without giving a byte, so the limit of a message would not stop it. A sender that means well needs some for the tables of a block."
+
+	^ 65536
+]
+
+{ #category : 'accessing' }
+WebSocketReceiver class >> largestUsefulRatio [
+	"How many compressed bytes may stand for one. A sender that flushes after each byte needs about seven."
+
+	^ 8
 ]
 
 { #category : 'private' }
@@ -52,14 +67,13 @@ WebSocketReceiver >> beginFrame [
 			isInMessage := true.
 			isText := opcode = WebSocketFrame text.
 			emptyFrames := 0.
+			fruitless := 0.
 			utf8 reset.
 			inbox begin: isText ].
 	(length = 0 and: [ isFinal not ]) ifTrue: [
 			emptyFrames := emptyFrames + 1.
 			emptyFrames > self class largestEmptyFrameCount ifTrue: [
-				WebSocketProtocolError
-					signalCode: WebSocketCloseCode policyViolation
-					reason: 'A message has too many frames without a payload' ] ]
+				self refuseEndless: 'A message has too many frames without a payload' ] ]
 ]
 
 { #category : 'private' }
@@ -109,6 +123,24 @@ WebSocketReceiver >> finishMessage [
 	(isText and: [ utf8 isComplete not and: [ inbox isDiscarding not ] ]) ifTrue: [ self refuseText ].
 	isInMessage := false.
 	inbox finish
+]
+
+{ #category : 'private' }
+WebSocketReceiver >> inflate: bytes from: start to: stop isLast: aBoolean [
+
+	fruitless := fruitless + stop - start + 1.
+	inflater
+		inflate: bytes
+		from: start
+		to: stop
+		isLast: aBoolean
+		do: [ :inflated :first :last |
+				| size |
+				size := last - first + 1.
+				fruitless := fruitless - (size * self class largestUsefulRatio) max: 0.
+				self accept: inflated from: first to: last ].
+	fruitless > self class largestFruitlessSize ifTrue: [
+		self refuseEndless: 'A message has too much compressed data that gives nothing' ]
 ]
 
 { #category : 'initialization' }
@@ -247,12 +279,11 @@ WebSocketReceiver >> readPart: count skipping: done [
 				skipping: done ].
 	isCompressed
 		ifTrue: [
-				inflater
+				self
 					inflate: bytes
 					from: start
 					to: stop
-					isLast: (isFinal and: [ done + count = length ])
-					do: [ :inflated :first :last | self accept: inflated from: first to: last ] ]
+					isLast: (isFinal and: [ done + count = length ]) ]
 		ifFalse: [ self accept: bytes from: start to: stop ]
 ]
 
@@ -260,6 +291,12 @@ WebSocketReceiver >> readPart: count skipping: done [
 WebSocketReceiver >> refuse: aString [
 
 	WebSocketProtocolError signal: aString
+]
+
+{ #category : 'private' }
+WebSocketReceiver >> refuseEndless: aString [
+
+	WebSocketProtocolError signalCode: WebSocketCloseCode policyViolation reason: aString
 ]
 
 { #category : 'private' }

@@ -44,12 +44,25 @@ def frame(opcode, payload, fin=True, compressed=False, masked=True, length=None)
     return head + (b"\0\0\0\0" if masked else b"") + payload  # A mask of zeros changes nothing.
 
 
+CLOSE = frame(8, struct.pack("!H", 1000))
+
+
 def bomb():
     """A message of about 1 MB that becomes 1 GB."""
     deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
     zeros = bytes(MEGABYTE)
     data = b"".join(deflate.compress(zeros) for _ in range(GIGABYTE // MEGABYTE))
     return (data + deflate.flush(zlib.Z_SYNC_FLUSH))[:-4]
+
+
+def empty_dynamic_blocks():
+    """Compressed data that gives nothing, with new tables for each block. Eight blocks fill whole bytes."""
+    lengths = [0, 0, 1] + [0] * 14 + [1]  # In the order of RFC 1951: 18 repeats a zero, 1 is a length of 1.
+    fields = [(0, 1), (2, 2), (0, 5), (0, 5), (len(lengths) - 4, 4)] + [(length, 3) for length in lengths]
+    # The byte 0 and the end of the block have codes, the 255 between them have none, and one distance has.
+    fields += [(0, 1), (1, 1), (127, 7), (1, 1), (106, 7), (0, 1), (0, 1), (1, 1)]
+    bits = "".join(format(value, f"0{count}b")[::-1] for value, count in fields) * 8
+    return bytes(int(bits[i : i + 8][::-1], 2) for i in range(0, len(bits), 8))
 
 
 def read_head(peer):
@@ -114,10 +127,10 @@ class Clients:
         self.port, self.pid = port, pid
         self.failures = []
 
-    def open(self, extensions=""):
+    def open(self, extensions="", path="echo"):
         peer = socket.create_connection(("127.0.0.1", self.port), timeout=120)
         peer.sendall(
-            f"GET /echo HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
             f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {KEY}\r\n{extensions}\r\n".encode()
         )
         if " 101 " not in read_head(peer):
@@ -193,6 +206,21 @@ class Clients:
         threading.Thread(target=send_endlessly, args=(peer, frame(0, b"", fin=False) * 1000), daemon=True).start()
         return close_code(peer)
 
+    def empty_blocks(self, block):
+        """These have bytes, but nothing comes out of them."""
+        peer = self.open(DEFLATE)
+        peer.sendall(frame(1, block, fin=False, compressed=True))
+        data = frame(0, block * (60000 // len(block)), fin=False)
+        threading.Thread(target=send_endlessly, args=(peer, data), daemon=True).start()
+        return close_code(peer)
+
+    def talks_to_the_deaf(self, last_words):
+        """More messages than may wait, to a server that receives none. So nobody there sees what comes after them."""
+        peer = self.open(path="deaf")
+        peer.sendall(frame(1, b"a") * 5000)
+        last_words(peer)
+        wait_for_end(peer)
+
     def never_reads(self):
         peer = self.open()
         peer.settimeout(None)
@@ -228,6 +256,8 @@ class Clients:
         self.check_memory("endless fragments of 1000 bytes", lambda: self.fragments(1000), 1009, 20)
         self.check_memory("endless fragments of 1 byte", lambda: self.fragments(1), 1009, 300)
         self.check_memory("endless empty fragments", self.empty_fragments, 1008, 10)
+        self.check_memory("endless empty blocks", lambda: self.empty_blocks(b"\0\0\0\xff\xff"), 1008, 10)
+        self.check_memory("the same with tables", lambda: self.empty_blocks(empty_dynamic_blocks()), 1008, 10)
 
         # These at the same time, and a good client beside them.
         before = highest = self.memory()
@@ -236,6 +266,9 @@ class Clients:
             ("never closes", self.never_closes, 8),
             ("answers no ping", self.answers_no_ping, 45),
             ("stops in the middle of a frame", self.stops_in_a_frame, 45),
+            ("sends what nobody receives", lambda: self.talks_to_the_deaf(lambda peer: None), 45),
+            ("the same, and a close frame", lambda: self.talks_to_the_deaf(lambda peer: peer.sendall(CLOSE)), 45),
+            ("the same, and is gone", lambda: self.talks_to_the_deaf(lambda peer: peer.shutdown(socket.SHUT_WR)), 45),
         ]
         threads = [threading.Thread(target=self.check_time, args=attack) for attack in attacks]
         for thread in threads:
