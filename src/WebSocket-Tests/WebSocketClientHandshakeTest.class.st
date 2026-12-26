@@ -64,25 +64,30 @@ WebSocketClientHandshakeTest >> testAddress [
 
 { #category : 'tests - refusals' }
 WebSocketClientHandshakeTest >> testAnswerWithoutEnd [
-	"There is always something to read, so only a limit for the whole handshake ends it."
+	"There is always something to read, so only a limit for the whole handshake ends it. With a backlog of 1, the virtual machine would make the listener itself the connection, and nothing could be accepted."
 
-	| listener sender |
+	| listener peer sender lines |
+	lines := 0.
 	listener := Socket newTCP.
-	listener listenOn: 0 backlogSize: 1 interface: #[ 127 0 0 1 ].
+	listener listenOn: 0 backlogSize: 5 interface: #[ 127 0 0 1 ].
 	sender := [
-		          | peer |
 		          peer := listener waitForAcceptFor: 5.
 		          [
 			          peer sendData: 'HTTP/1.1 101 Switching Protocols' , String crlf.
-			          [ peer sendData: 'X-More: and more' , String crlf ] repeat ]
-			          on: Error
-			          do: [ peer destroy ] ] fork.
+			          [
+				          peer sendData: 'X-More: and more' , String crlf.
+				          lines := lines + 1.
+				          10 milliSeconds wait ] repeat ]
+			          on: NetworkError
+			          do: [ ] ] fork.
 	[
 		self assertRefused: 'No answer from' by: (WebSocketClient new
 				 url: 'ws://127.0.0.1:' , listener localPort printString;
 				 timeout: 500 milliSeconds;
-				 yourself) ] ensure: [
+				 yourself).
+		self assert: lines > 1 ] ensure: [
 			sender terminate.
+			peer ifNotNil: [ peer destroy ].
 			listener destroy ]
 ]
 
