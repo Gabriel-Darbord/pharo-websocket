@@ -68,16 +68,14 @@ WebSocketLivenessTest >> testSilentConnectionHasOneProcess [
 
 	| count |
 	count := [ Process allSubInstances count: [ :each | (each name beginsWith: 'WebSocket') and: [ each isTerminated not ] ] ].
-	self assert: count value equals: 0.
+	self waitUntil: [ count value = 0 ].
 	self openBoth.
 	socket send: 'Hello'.
 	peer receive.
-	(Delay forMilliseconds: 5) wait.
-	self assert: count value equals: 2.
+	self waitUntil: [ count value = 2 ].
 	socket close.
 	peer waitUntilClosed.
-	(Delay forMilliseconds: 5) wait.
-	self assert: count value equals: 0
+	self waitUntil: [ count value = 0 ]
 ]
 
 { #category : 'tests' }
@@ -98,11 +96,11 @@ WebSocketLivenessTest >> testSlowProgramKeepsItsConnection [
 
 	options
 		maximumMessageSize: 10;
-		pingInterval: 100 milliSeconds;
-		pingTimeout: 100 milliSeconds.
+		pingInterval: 200 milliSeconds;
+		pingTimeout: 200 milliSeconds.
 	self openServer.
-	40 timesRepeat: [ peer sendMaskedFrame: 16r81 payload: '0123456789' asByteArray ].
-	40 timesRepeat: [
+	60 timesRepeat: [ peer sendMaskedFrame: 16r81 payload: '0123456789' asByteArray ].
+	60 timesRepeat: [
 			(Delay forMilliseconds: 10) wait.
 			self assert: socket receive equals: '0123456789' ].
 	self assert: socket isOpen

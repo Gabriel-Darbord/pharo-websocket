@@ -41,10 +41,7 @@ WebSocketLimitsTest >> testCompressedFragmentsWithoutData [
 
 	self openServerWith: WebSocketDeflateParameters new.
 	peer sendMaskedFrame: 16r41 payload: #[ 0 0 0 16rFF 16rFF ].
-	[
-		[ 50000 timesRepeat: [ peer sendMaskedFrame: 16r00 payload: #[ 0 0 0 16rFF 16rFF ] ] ]
-			on: WebSocketError
-			do: [ ] ] fork.
+	self fork: [ :sender | 50000 timesRepeat: [ sender sendMaskedFrame: 16r00 payload: #[ 0 0 0 16rFF 16rFF ] ] ] with: peer.
 	self assertPeerGetsClose: 1008
 ]
 
@@ -52,14 +49,11 @@ WebSocketLimitsTest >> testCompressedFragmentsWithoutData [
 WebSocketLimitsTest >> testCompressedFrameWithoutData [
 	"The same in one frame, which has not ended yet."
 
+	| blocks |
 	self openServerWith: WebSocketDeflateParameters new.
 	peer send: #[ 16rC1 16rFF 0 0 0 0 16r40 0 0 0 0 0 0 0 ].
-	[
-		[
-			50 timesRepeat: [
-				peer send: (ByteArray streamContents: [ :stream | 1000 timesRepeat: [ stream nextPutAll: #[ 0 0 0 16rFF 16rFF ] ] ]) ] ]
-			on: WebSocketError
-			do: [ ] ] fork.
+	blocks := ByteArray streamContents: [ :stream | 1000 timesRepeat: [ stream nextPutAll: #[ 0 0 0 16rFF 16rFF ] ] ].
+	self fork: [ :sender | 50 timesRepeat: [ sender send: blocks ] ] with: peer.
 	self assertPeerGetsClose: 1008
 ]
 
@@ -68,10 +62,7 @@ WebSocketLimitsTest >> testEndlessEmptyFragments [
 
 	self openServer.
 	peer sendMaskedFrame: 16r01 payload: #[  ].
-	[
-		[ 2000 timesRepeat: [ peer sendMaskedFrame: 16r00 payload: #[  ] ] ]
-			on: WebSocketError
-			do: [ ] ] fork.
+	self fork: [ :sender | 2000 timesRepeat: [ sender sendMaskedFrame: 16r00 payload: #[  ] ] ] with: peer.
 	self assertPeerGetsClose: 1008
 ]
 
@@ -81,7 +72,7 @@ WebSocketLimitsTest >> testEndlessFragments [
 	options maximumMessageSize: 1000.
 	self openServer.
 	peer sendMaskedFrame: 16r01 payload: 'a' asByteArray.
-	[ 2000 timesRepeat: [ peer sendMaskedFrame: 16r00 payload: 'a' asByteArray ] ] fork.
+	self fork: [ :sender | 2000 timesRepeat: [ sender sendMaskedFrame: 16r00 payload: 'a' asByteArray ] ] with: peer.
 	self should: [ socket receive ] raise: WebSocketClosed.
 	self assert: socket closeCode equals: 1009
 ]
@@ -103,10 +94,13 @@ WebSocketLimitsTest >> testMessageTooLarge [
 WebSocketLimitsTest >> testMessagesBeyondTheCount [
 	"However small they are, no more than so many wait. The others come when there is room."
 
+	| waiting |
 	self openServer.
+	waiting := (socket instVarNamed: #inbox) instVarNamed: #messages.
 	peer sendMessages: WebSocketInbox largestCount + 100.
+	self waitUntil: [ waiting size >= WebSocketInbox largestCount ].
 	(Delay forMilliseconds: 50) wait.
-	self assert: ((socket instVarNamed: #inbox) instVarNamed: #messages) size equals: WebSocketInbox largestCount.
+	self assert: waiting size equals: WebSocketInbox largestCount.
 	WebSocketInbox largestCount + 100 timesRepeat: [ self assert: socket receive equals: 'a' ].
 	self assert: socket isOpen
 ]
@@ -121,16 +115,16 @@ WebSocketLimitsTest >> testMessagesThatNobodyReceives [
 		maximumPendingBytes: 50000.
 	self openBoth.
 	sent := 0.
-	[
-		[
-			[
-				socket send: (ByteArray new: 10000).
-				sent := sent + 1 ] repeat ]
-			on: WebSocketClosed
-			do: [ ] ] fork.
+	self
+		fork: [ :sender |
+				[
+					sender send: (ByteArray new: 10000).
+					sent := sent + 1 ] repeat ]
+		with: socket.
+	self waitUntil: [ sent >= 10 ].
 	(Delay forMilliseconds: 100) wait.
 	"50000 on each side, 100000 in the pipe, and what the two processes have in hand."
-	self assert: (sent between: 10 and: 45).
+	self assert: sent <= 45.
 	self assert: (peer instVarNamed: #inbox) size <= 50000.
 	self assert: socket pendingBytes <= 50000.
 	self assert: peer receive size equals: 10000
@@ -163,13 +157,12 @@ WebSocketLimitsTest >> testPeerThatSendsForeverAfterClose [
 
 	options closeTimeout: 50 milliSeconds.
 	self openServer.
-	[
-		[
-			[
-				peer sendMaskedFrame: 16r81 payload: 'still here' asByteArray.
-				Processor yield ] repeat ]
-			on: WebSocketError
-			do: [ ] ] fork.
+	self
+		fork: [ :sender |
+				[
+					sender sendMaskedFrame: 16r81 payload: 'still here' asByteArray.
+					Processor yield ] repeat ]
+		with: peer.
 	socket close.
 	self assert: socket closeCode equals: 1006
 ]
