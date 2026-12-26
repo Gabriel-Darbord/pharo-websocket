@@ -67,8 +67,9 @@ that behaves is served meanwhile.
 
 - Two processes for a connection of a server, one that reads and one that runs your
   block. One for a connection of a client.
-- Three semaphores of the virtual machine, see
-  [Many connections](server.md#many-connections).
+- Three semaphores of the virtual machine, which has a small table for them. A server
+  that allows more connections than Zinc does by itself needs a larger one, or a peer
+  can stop it: see [Many connections](server.md#many-connections).
 - With compression, two windows of 32 KB at most, one for each direction, once there
   were messages in that direction. `serverKeepsWindow: false` and
   `clientKeepsWindow: false` save them.
