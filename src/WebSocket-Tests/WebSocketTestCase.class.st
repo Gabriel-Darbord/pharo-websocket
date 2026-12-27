@@ -53,6 +53,16 @@ WebSocketTestCase >> assertPeerGetsClose: aCode [
 	self assertEmpty: peer framesUntilEnd
 ]
 
+{ #category : 'helpers' }
+WebSocketTestCase >> fork: aBlock with: aConnection [
+	"For a process that can still send when the test is over. My variables are empty then, so the block gets the connection, and the end of the connection ends the process."
+
+	[
+		[ aBlock value: aConnection ]
+			on: WebSocketError
+			do: [ ] ] fork
+]
+
 { #category : 'running' }
 WebSocketTestCase >> openBoth [
 	"The library is on both sides: socket is the client, peer the server."
@@ -136,4 +146,14 @@ WebSocketTestCase >> textOf: aNumberOfCharacters [
 	^ String
 		  new: aNumberOfCharacters
 		  streamContents: [ :stream | aNumberOfCharacters timesRepeat: [ stream nextPut: (characters atRandom: random) ] ]
+]
+
+{ #category : 'helpers' }
+WebSocketTestCase >> waitUntil: aBlock [
+	"What happens in another process needs a moment, and more of it on a busy machine."
+
+	| start |
+	start := Time millisecondClockValue.
+	[ aBlock value or: [ (Time millisecondsSince: start) > 5000 ] ] whileFalse: [ 1 milliSecond wait ].
+	self assert: aBlock value
 ]

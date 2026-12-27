@@ -79,18 +79,23 @@ handler connections do: [ :each |
 ```
 
 Zinc accepts 32 connections at the same time unless you say something else, and an
-open WebSocket is one of them:
+open WebSocket is one of them. When you allow more, first make room in the virtual
+machine. Do both at each start of your program, before the server starts:
 
 ```smalltalk
+Smalltalk vm maxExternalSemaphoresSilently: 8192.
 server maximumNumberOfConcurrentConnections: 1000
 ```
 
-Each socket uses three semaphores of the virtual machine. For more than a few
-hundred connections, make room for them first:
+**Do not raise the limit without the first line.** Each socket uses three semaphores of
+the virtual machine, and the table for them is small. This tells its size:
+`Smalltalk vm maxExternalSemaphores`. With 256 places, it is full before 80 connections
+are open. The next connection is then an error in the process of Zinc that accepts
+connections. The server accepts nobody any more, and a headless image quits with all its
+connections. So anybody who can reach the server could stop it.
 
-```smalltalk
-Smalltalk vm maxExternalSemaphoresSilently: 8192
-```
+Choose at least three places for each connection that you allow, and some more for the
+other sockets, files and programs that your image uses. 65535 is the most.
 
 ## Stopping
 

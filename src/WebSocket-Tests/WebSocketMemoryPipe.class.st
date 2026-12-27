@@ -79,19 +79,22 @@ WebSocketMemoryPipe >> wakeReader [
 
 { #category : 'writing' }
 WebSocketMemoryPipe >> write: aByteArray within: milliseconds [
+	"The errors are signaled without the lock."
 
-	| rest |
+	| rest wasClosed |
 	rest := aByteArray.
 	[ rest isEmpty ] whileFalse: [
 			gate
 				when: [ isClosed or: [ bytes size < capacity ] ]
 				do: [
-						| count |
-						isClosed ifTrue: [ ^ WebSocketTransportError signal: 'Closed' ].
-						count := rest size min: capacity - bytes size.
-						bytes := bytes , (rest first: count).
-						rest := rest allButFirst: count.
-						gate signalAll ]
+						wasClosed := isClosed.
+						isClosed ifFalse: [
+								| count |
+								count := rest size min: capacity - bytes size.
+								bytes := bytes , (rest first: count).
+								rest := rest allButFirst: count.
+								gate signalAll ] ]
 				within: milliseconds
-				ifTimedOut: [ ^ WebSocketTimeout signal: 'The other side does not read what is sent' ] ]
+				ifTimedOut: [ ^ WebSocketTimeout signal: 'The other side does not read what is sent' ].
+			wasClosed ifTrue: [ ^ WebSocketTransportError signal: 'Closed' ] ]
 ]

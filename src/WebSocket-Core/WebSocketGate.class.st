@@ -11,6 +11,8 @@ I protect something that several processes share, and let a process wait until i
 		ifTimedOut: [ nil ]
 
 A process that waits does not hold my lock, so it can be terminated at any moment.
+
+Signal no error while the lock is held. A handler runs before the lock is free, and a debugger keeps the process there: then all others would wait.
 "
 Class {
 	#name : 'WebSocketGate',
