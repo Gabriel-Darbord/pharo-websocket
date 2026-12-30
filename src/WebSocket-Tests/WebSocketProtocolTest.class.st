@@ -191,6 +191,25 @@ WebSocketProtocolTest >> testControlFramesBetweenFragments [
 ]
 
 { #category : 'tests - closing' }
+WebSocketProtocolTest >> testDelayedPongsAfterClose [
+	"The client pauses before reading our pings. It waits for the server to close TCP after both replies."
+
+	| first last |
+	self openServer.
+	socket sendPing; sendPing.
+	peer sendMaskedFrame: 16r88 payload: #[ 3 235 ].
+	first := peer nextFrame.
+	last := peer nextFrame.
+	self assert: peer nextFrame equals: #( 16r88 #[ 3 235 ] ).
+	socket waitUntilClosedFor: WebSocket millisecondsOfSilence + 100.
+	self deny: socket isClosed.
+	ends first capacity: 1.
+	peer sendMaskedFrame: 16r8A payload: first second.
+	peer sendMaskedFrame: 16r8A payload: last second.
+	self assertClosed: socket within: 500 milliSeconds with: 1003
+]
+
+{ #category : 'tests - closing' }
 WebSocketProtocolTest >> testDisconnectDuringFragment [
 
 	self openClient.
@@ -260,6 +279,19 @@ WebSocketProtocolTest >> testLongReasonIsCutBetweenCharacters [
 ]
 
 { #category : 'tests - closing' }
+WebSocketProtocolTest >> testMissingPongAfterClose [
+	"A peer can start a pong and never finish it."
+
+	self openServer.
+	socket sendPing.
+	self assert: peer nextFrame first equals: 16r89.
+	peer sendMaskedFrame: 16r88 payload: #[ 3 235 ].
+	peer send: #[ 16r8A 16r88 0 0 0 0 0 ].
+	self assert: peer nextFrame equals: #( 16r88 #[ 3 235 ] ).
+	self assertClosed: socket within: 2 seconds with: 1003
+]
+
+{ #category : 'tests - closing' }
 WebSocketProtocolTest >> testNothingIsReadAfterClose [
 
 	self openServer.
@@ -292,6 +324,19 @@ WebSocketProtocolTest >> testPeerClosesWithoutCode [
 			16r88.
 			#[  ] } }.
 	self assertClosed: socket with: 1005
+]
+
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testPingWhileClosing [
+	"The close frame has gone out. No new ping can be sent or answered."
+
+	options pingTimeout: 100 milliSeconds.
+	self openServer.
+	socket startClosing: 1003 reason: ''.
+	self assert: peer nextFrame equals: #( 16r88 #[ 3 235 ] ).
+	self should: [ socket ping ] raise: WebSocketClosed.
+	peer sendMaskedFrame: 16r88 payload: #[ 3 235 ].
+	self assertClosed: socket within: 500 milliSeconds with: 1003
 ]
 
 { #category : 'tests - closing' }
@@ -432,6 +477,18 @@ WebSocketProtocolTest >> testRefusesWrongCloseFrames [
 	self
 		setUp;
 		assertServerRefusesFrame: 16r88 payload: #[ 3 232 16rFF ] with: 1007
+]
+
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testSecondCloseInsteadOfPong [
+	"A second close frame must not change the result of the handshake."
+
+	self openServer.
+	socket sendPing.
+	self assert: peer nextFrame first equals: 16r89.
+	peer send: #[ 16r88 16r82 0 0 0 0 3 235 16r88 16r82 0 0 0 0 3 232 ].
+	self assertClosed: socket with: 1003.
+	self assertPeerGetsClose: 1003
 ]
 
 { #category : 'tests - messages' }

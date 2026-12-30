@@ -93,8 +93,9 @@ dropped too. A new message cannot start in the middle of another one.
 
 What has arrived and was not received is dropped when you close. When the other
 side does not answer in `closeTimeout`, the connection ends without it.
-If a ping crosses a close frame, the server still reads for a short time after
-the handshake. This lets the peer send its pong and read the close reply.
+If pings cross a close frame, the server waits for their replies after the
+handshake. It closes TCP as soon as the last pong arrives. All the pongs share
+one deadline, so a peer that stops reading cannot keep the connection open.
 
 `WebSocketCloseCode` has the numbers of the standard. Those from 3000 to 4999 are
 free for your program. Numbers that must not be sent are refused with an error.

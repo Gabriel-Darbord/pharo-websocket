@@ -287,6 +287,16 @@ WebSocketReceiver >> readPart: count skipping: done [
 		ifFalse: [ self accept: bytes from: start to: stop ]
 ]
 
+{ #category : 'reading' }
+WebSocketReceiver >> readPong [
+	"After Close, only accept pongs. Never deliver more data or replace the close code."
+
+	self readHeader.
+	opcode = WebSocketFrame pong ifFalse: [ ^ false ].
+	self readControl.
+	^ true
+]
+
 { #category : 'private' }
 WebSocketReceiver >> refuse: aString [
 
