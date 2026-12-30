@@ -64,7 +64,18 @@ same plan from them, so each one knows what it has to receive:
   connection.
 
 Each side has to get the same messages in the same order, and the same code at the end.
-A failure says the number of the exchange, which runs it again.
+A failure gives the number of the exchange. To replay one with the Python client,
+load the group `checks` and run `WebSocketCheckServer run` in a headless image.
+Copy the comma-separated ports after `modes=` into the shell variable `ports`.
+For example, run exchange 4381 of seed 1 alone, then with seven other clients:
+
+```sh
+uv run --script checks/exchanges.py client 1 4381 4381 "$ports"
+uv run --script checks/exchanges.py client 1 4378 4385 "$ports"
+```
+
+The last two numbers are the first and last exchange, both included. The plan
+is the same each time. The order in which the two sides send frames can change.
 
 ### Hostile peers
 
