@@ -227,6 +227,31 @@ WebSocketProtocolTest >> testPeerClosesWithoutCode [
 	self assertClosed: socket with: 1005
 ]
 
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testPongsAfterClose [
+	"The client sent Close before it saw our pings. With room for only one byte, its pongs cannot go through unless we still read."
+
+	self openServer.
+	peer sendMaskedFrame: 16r82 payload: #[ 42 ].
+	socket
+		sendPing;
+		sendPing;
+		send: 'last';
+		flush.
+	peer sendMaskedFrame: 16r88 payload: #[ 3 235 ].
+	self assert: socket receive equals: #[ 42 ].
+	self should: [ socket receive ] raise: WebSocketClosed.
+	ends first capacity: 1.
+	2 timesRepeat: [
+		| ping |
+		ping := peer nextFrame.
+		self assert: ping first equals: 16r89.
+		peer sendMaskedFrame: 16r8A payload: ping second ].
+	self assert: peer nextFrame second asString equals: 'last'.
+	self assertPeerGetsClose: 1003.
+	self assertClosed: socket with: 1003
+]
+
 { #category : 'tests - refusals' }
 WebSocketProtocolTest >> testRefusesContinuationOfNothing [
 

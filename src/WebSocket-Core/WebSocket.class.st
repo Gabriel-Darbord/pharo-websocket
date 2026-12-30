@@ -353,11 +353,11 @@ WebSocket >> finish: aMessage [
 
 { #category : 'reading' }
 WebSocket >> finishClosing [
-	"The other side has sent its close frame. What waits to be sent goes out before mine, when it wants to read it."
+	"The other side has sent its close frame. It can still answer pings that crossed it. Closing TCP with unread pongs can reset the connection before it reads our reply."
 
 	outbox closeWith: (WebSocketFrame close: (closeCode = WebSocketCloseCode noCode ifFalse: [ closeCode ]) reason: '').
 	self waitUntilCloseSent.
-	isClient ifTrue: [ self leave ]
+	(isClient or: [ pingsAnswered < pingsSent ]) ifTrue: [ self leave ]
 ]
 
 { #category : 'sending' }
