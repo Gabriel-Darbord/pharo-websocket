@@ -97,6 +97,13 @@ WebSocketOutgoingMessage >> isFinished [
 ]
 
 { #category : 'testing' }
+WebSocketOutgoingMessage >> isStarted [
+	"The writer has taken at least one frame."
+
+	^ isStarted
+]
+
+{ #category : 'testing' }
 WebSocketOutgoingMessage >> isWaiting [
 	"There is nothing of me to send now."
 

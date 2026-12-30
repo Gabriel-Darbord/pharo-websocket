@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A server lets the peer answer pings that cross a close frame. This keeps the
+  TCP connection from resetting before the peer reads the close code.
+- Closing during a streamed message no longer starts another message between
+  its first fragment and the close frame.
 - A client, `WebSocketClient`: subprotocols, headers of your own, TLS with a check
   of the certificate, a time limit for the handshake, and an error that says why a
   connection was refused.

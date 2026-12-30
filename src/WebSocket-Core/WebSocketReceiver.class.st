@@ -287,6 +287,16 @@ WebSocketReceiver >> readPart: count skipping: done [
 		ifFalse: [ self accept: bytes from: start to: stop ]
 ]
 
+{ #category : 'reading' }
+WebSocketReceiver >> readPingOrPong [
+	"A ping can precede the pongs we expect after Close. The closed outbox ignores the reply. Stop at data or another Close."
+
+	self readHeader.
+	opcode < WebSocketFrame ping ifTrue: [ ^ false ].
+	self readControl.
+	^ true
+]
+
 { #category : 'private' }
 WebSocketReceiver >> refuse: aString [
 

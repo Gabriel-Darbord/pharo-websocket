@@ -353,11 +353,12 @@ WebSocket >> finish: aMessage [
 
 { #category : 'reading' }
 WebSocket >> finishClosing [
-	"The other side has sent its close frame. What waits to be sent goes out before mine, when it wants to read it."
+	"The other side has sent its close frame. It can still answer pings that crossed it. Closing TCP with unread pongs can reset the connection before it reads our reply."
 
 	outbox closeWith: (WebSocketFrame close: (closeCode = WebSocketCloseCode noCode ifFalse: [ closeCode ]) reason: '').
 	self waitUntilCloseSent.
-	isClient ifTrue: [ self leave ]
+	isClient ifTrue: [ ^ self leave ].
+	pingsAnswered < pingsSent ifTrue: [ self waitForPongs ]
 ]
 
 { #category : 'sending' }
@@ -517,7 +518,7 @@ WebSocket >> ping [
 
 	| start number |
 	start := Time microsecondClockValue.
-	number := self sendPing.
+	number := self sendPing ifNil: [ ^ self signalClosed ].
 	gate
 		when: [ pingsAnswered >= number or: [ isEnded ] ]
 		do: [ ]
@@ -686,9 +687,10 @@ WebSocket >> sendOpcode: opcode do: aBlock [
 
 { #category : 'private' }
 WebSocket >> sendPing [
-	"Answer its number, which is what it carries."
+	"Answer the number sent in the ping, or nil if the outbox is already closed."
 
 	^ gate critical: [
+			  outbox isClosed ifTrue: [ ^ nil ].
 			  pingsSent := pingsSent + 1.
 			  outbox addControl: (WebSocketFrame
 					   opcode: WebSocketFrame ping
@@ -803,6 +805,16 @@ WebSocket >> waitForInput: millisecondsOrNil [
 			^ true ].
 	transport waitForInput: millisecondsOrNil.
 	^ self now - now < millisecondsOrNil
+]
+
+{ #category : 'reading' }
+WebSocket >> waitForPongs [
+	"Give the client time to read the pings that crossed its close frame. The deadline covers all replies together. A missing or invalid reply cannot change the close code."
+
+	closeDeadline := self now + self class millisecondsToLeave.
+	[ [ pingsAnswered < pingsSent ] whileTrue: [ receiver readPingOrPong ifFalse: [ ^ self ] ] ]
+		on: WebSocketError
+		do: [ ^ self ]
 ]
 
 { #category : 'reading' }

@@ -94,7 +94,7 @@ WebSocketOutbox >> closeAfterFaultWith: aFrame [
 	gate critical: [
 			isClosing := true.
 			(isEnded or: [ isCloseTaken ]) ifFalse: [ closeFrame := aFrame ].
-			messages := messages select: [ :each | each isFinished ].
+			self discardUnfinishedMessages.
 			self startWriting.
 			gate signalAll ]
 ]
@@ -109,15 +109,25 @@ WebSocketOutbox >> closeSent [
 
 { #category : 'closing' }
 WebSocketOutbox >> closeWith: aFrame [
-	"The messages that are here are still sent before. One that is not finished never will be."
+	"Send the complete messages that can still go before the close frame."
 
 	gate critical: [
 			self isClosed ifFalse: [
 					isClosing := true.
 					closeFrame := aFrame.
-					messages := messages select: [ :each | each isFinished ].
+					self discardUnfinishedMessages.
 					self startWriting.
 					gate signalAll ] ]
+]
+
+{ #category : 'private' }
+WebSocketOutbox >> discardUnfinishedMessages [
+	"Only the first message can have a fragment on the wire. If it cannot end, no later data frame can follow it."
+
+	messages ifEmpty: [ ^ self ].
+	(messages first isStarted and: [ messages first isFinished not ])
+		ifTrue: [ messages removeAll ]
+		ifFalse: [ messages := messages select: [ :each | each isFinished ] ]
 ]
 
 { #category : 'closing' }
