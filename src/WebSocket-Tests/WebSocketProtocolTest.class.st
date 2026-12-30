@@ -74,6 +74,39 @@ WebSocketProtocolTest >> testCharacterCutBetweenFragments [
 	self assert: socket receive equals: bytes utf8Decoded
 ]
 
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testClientAnswersCloseDuringFragment [
+	"The server closes before it sees the pings. A new message cannot start in the middle of the one we have begun."
+
+	self openClient.
+	peer sendFrame: 16r82 payload: #[ 42 ].
+	self
+		should: [
+			socket sendTextDo: [ :stream |
+				stream
+					nextPutAll: 'part';
+					flush.
+				self assert: peer nextFrame equals: {
+					16r01.
+					'part' asByteArray }.
+				socket
+					send: 'behind';
+					sendPing;
+					sendPing.
+				peer sendFrame: 16r88 payload: #[ 3 235 ].
+				self assert: socket receive equals: #[ 42 ].
+				self should: [ socket receive ] raise: WebSocketClosed.
+				ends second capacity: 1.
+				2 timesRepeat: [
+					| ping |
+					ping := peer nextFrame.
+					self assert: ping first equals: 16r89.
+					peer sendFrame: 16r8A payload: ping second ] ] ]
+		raise: WebSocketClosed.
+	self assertPeerGetsClose: 1003.
+	self assertClosed: socket with: 1003
+]
+
 { #category : 'tests - messages' }
 WebSocketProtocolTest >> testClientMasks [
 
@@ -92,6 +125,26 @@ WebSocketProtocolTest >> testClientRefusesFrameWithMask [
 	self openClient.
 	peer sendMaskedFrame: 16r81 payload: 'Hello' asByteArray.
 	self assertPeerGetsClose: 1002
+]
+
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testCloseBeforeFirstFragment [
+	"An empty stream has sent no frame. Skipping it still leaves room for the next message."
+
+	self openServer.
+	self
+		should: [
+			socket sendTextDo: [ :stream |
+				socket
+					send: 'behind';
+					startClosing: 1003 reason: '' ] ]
+		raise: WebSocketClosed.
+	self assert: peer nextFrame equals: {
+		16r81.
+		'behind' asByteArray }.
+	self assert: peer nextFrame equals: #( 16r88 #[ 3 235 ] ).
+	peer sendMaskedFrame: 16r88 payload: #[ 3 235 ].
+	self assertClosed: socket with: 1003
 ]
 
 { #category : 'tests - closing' }
@@ -135,6 +188,20 @@ WebSocketProtocolTest >> testControlFramesBetweenFragments [
 			16r8A.
 			'are you there' asByteArray }.
 	self assert: socket receive equals: 'Hello'
+]
+
+{ #category : 'tests - closing' }
+WebSocketProtocolTest >> testDisconnectDuringFragment [
+
+	self openClient.
+	peer sendFrame: 16r82 payload: #[ 42 ].
+	socket sendPing.
+	self assert: peer nextFrame first equals: 16r89.
+	peer sendFrame: 16r01 payload: 'part' asByteArray.
+	peer close.
+	self assert: socket receive equals: #[ 42 ].
+	self assertClosed: socket with: 1006.
+	self should: [ socket receive ] raise: WebSocketClosed
 ]
 
 { #category : 'tests - messages' }

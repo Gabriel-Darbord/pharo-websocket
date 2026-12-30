@@ -87,9 +87,14 @@ long it took.
 | `startClosing:reason:` | does not wait |
 | `abort` | cuts the connection at once |
 
-What was sent before `close` goes out before it. What has arrived and was not
-received is dropped. When the other side does not answer in `closeTimeout`, the
-connection ends without it.
+Complete messages in the queue go out before `close`. An unfinished stream is
+dropped. If a fragment of it has already gone out, the messages behind it are
+dropped too. A new message cannot start in the middle of another one.
+
+What has arrived and was not received is dropped when you close. When the other
+side does not answer in `closeTimeout`, the connection ends without it.
+If a ping crosses a close frame, the server still reads for a short time after
+the handshake. This lets the peer send its pong and read the close reply.
 
 `WebSocketCloseCode` has the numbers of the standard. Those from 3000 to 4999 are
 free for your program. Numbers that must not be sent are refused with an error.
