@@ -288,11 +288,11 @@ WebSocketReceiver >> readPart: count skipping: done [
 ]
 
 { #category : 'reading' }
-WebSocketReceiver >> readPong [
-	"After Close, only accept pongs. Never deliver more data or replace the close code."
+WebSocketReceiver >> readPingOrPong [
+	"A ping can precede the pongs we expect after Close. The closed outbox ignores the reply. Stop at data or another Close."
 
 	self readHeader.
-	opcode = WebSocketFrame pong ifFalse: [ ^ false ].
+	opcode < WebSocketFrame ping ifTrue: [ ^ false ].
 	self readControl.
 	^ true
 ]

@@ -812,7 +812,7 @@ WebSocket >> waitForPongs [
 	"Give the client time to read the pings that crossed its close frame. The deadline covers all replies together. A missing or invalid reply cannot change the close code."
 
 	closeDeadline := self now + self class millisecondsToLeave.
-	[ [ pingsAnswered < pingsSent ] whileTrue: [ receiver readPong ifFalse: [ ^ self ] ] ]
+	[ [ pingsAnswered < pingsSent ] whileTrue: [ receiver readPingOrPong ifFalse: [ ^ self ] ] ]
 		on: WebSocketError
 		do: [ ^ self ]
 ]

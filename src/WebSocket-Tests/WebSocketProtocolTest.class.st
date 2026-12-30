@@ -327,6 +327,24 @@ WebSocketProtocolTest >> testPeerClosesWithoutCode [
 ]
 
 { #category : 'tests - closing' }
+WebSocketProtocolTest >> testPingAfterCloseBeforePongs [
+	"The client sent its own ping before it saw ours. The server still reads both pongs, without replying to the ping after Close."
+
+	self openServer.
+	socket sendPing; sendPing.
+	peer sendMaskedFrame: 16r88 payload: #[ 3 235 ].
+	peer sendMaskedFrame: 16r89 payload: 'hello' asByteArray.
+	ends first capacity: 1.
+	2 timesRepeat: [
+			| ping |
+			ping := peer nextFrame.
+			self assert: ping first equals: 16r89.
+			peer sendMaskedFrame: 16r8A payload: ping second ].
+	self assertClosed: socket within: 500 milliSeconds with: 1003.
+	self assertPeerGetsClose: 1003
+]
+
+{ #category : 'tests - closing' }
 WebSocketProtocolTest >> testPingWhileClosing [
 	"The close frame has gone out. No new ping can be sent or answered."
 
